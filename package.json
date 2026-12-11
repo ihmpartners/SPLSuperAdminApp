@@ -1,0 +1,20 @@
+{
+  "name": "spl-superadmin-app",
+  "private": true,
+  "description": "IMSOARING SPL Training App - super-admin console (separate browser app) and its tests. Needs a sibling checkout of IMsoaringInstruct (or SPL_MAIN set to one).",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test-core.mjs && node test-pdf.mjs && node test-card.mjs && node build.mjs && node --experimental-sqlite test-console.mjs && node --experimental-sqlite test-bga.mjs",
+    "deploy": "node build.mjs && wrangler deploy",
+    "test:bga": "node test-pdf.mjs \"${SPL_MAIN:-../IMsoaringInstruct}/bga/BGA_2025_Instructor_Manual_COMPILED-May-2026.pdf\" \"${SPL_MAIN:-../IMsoaringInstruct}/sections.json\" && node test-card.mjs \"${SPL_MAIN:-../IMsoaringInstruct}/bga/SFCL-SPL-student-pilot-training-card-1-Nov-2025.docx\""
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "3.11.174",
+    "wrangler": "^4"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^3.11.174"
+  }
+}

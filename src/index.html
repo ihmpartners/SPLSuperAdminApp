@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>IMSOARING Super Admin</title>
+<style>
+:root{
+  --paper:#faf8f3;--card:#fff;--ink:#16202b;--ink2:#4a5a6a;--rule:#d9d5cb;--rule2:#ece8de;
+  --mag:#c0006b;--magsoft:#fde7f2;--blue:#2c5f8c;--bluesoft:#e6eef5;--amber:#9a6008;--ambersoft:#fdf0dc;
+  --green:#1f6b4c;--greensoft:#e2f1ea;--red:#a33;
+  --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--sans)}
+header.top{position:sticky;top:0;z-index:20;background:var(--ink);color:#fff;display:flex;align-items:center;
+  gap:14px;padding:10px 20px;flex-wrap:wrap}
+header.top h1{font:600 1.05rem var(--sans);margin:0;flex:1;min-width:220px}
+header.top h1 small{font:500 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin-left:8px}
+header.top .who{font:.75rem var(--mono);opacity:.8}
+nav.tabs{display:flex;gap:2px;background:var(--card);border-bottom:1px solid var(--rule);padding:0 16px;
+  position:sticky;top:48px;z-index:19;overflow-x:auto}
+nav.tabs button{font:600 .74rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);
+  padding:13px 14px;border:0;background:none;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav.tabs button[aria-current=true]{color:var(--mag);border-bottom-color:var(--mag)}
+nav.tabs .badge[hidden]{display:none}
+nav.tabs .badge{display:inline-block;min-width:18px;padding:1px 5px;margin-left:5px;border-radius:9px;
+  background:var(--mag);color:#fff;font-size:.66rem;text-align:center}
+main{max-width:1060px;margin:0 auto;padding:22px 20px 80px}
+h2{font:600 1.15rem var(--sans);margin:28px 0 6px}
+h2:first-child{margin-top:0}
+h3{font:600 .76rem var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink2);margin:20px 0 8px}
+p.sub{color:var(--ink2);margin:0 0 14px;max-width:760px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:16px 18px;margin:0 0 14px}
+.panel.accent{border-left:5px solid var(--mag)}
+.panel.ok{border-left:5px solid var(--green)}
+.panel.warn{border-left:5px solid var(--amber);background:var(--ambersoft)}
+label.l{display:block;font:600 .68rem var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--ink2);margin:12px 0 5px}
+input[type=text],input[type=password],input[type=search],input[type=date],textarea,select{width:100%;font:inherit;padding:9px 11px;
+  border:1px solid var(--rule);border-radius:3px;background:#fff;color:var(--ink)}
+textarea{min-height:70px;resize:vertical}
+button.b{font:600 .74rem var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:10px 15px;border:0;
+  border-radius:3px;background:var(--mag);color:#fff;cursor:pointer}
+button.b:disabled{opacity:.45;cursor:default}
+button.g{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+button.sm{padding:6px 10px;font-size:.66rem}
+button.danger{color:var(--red);border-color:var(--red)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+table.t{width:100%;border-collapse:collapse;font-size:.88rem;background:var(--card)}
+table.t th{text-align:left;font:600 .64rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);
+  border-bottom:1px solid var(--rule);padding:8px 6px}
+table.t td{padding:8px 6px;border-bottom:1px solid var(--rule2);vertical-align:top}
+td.off{color:var(--ink2);text-decoration:line-through}
+.pill{display:inline-block;font:600 .62rem var(--mono);letter-spacing:.05em;text-transform:uppercase;padding:3px 7px;
+  border-radius:3px;background:var(--rule2);color:var(--ink2);vertical-align:middle}
+.pill.minor{background:var(--bluesoft);color:var(--blue)}
+.pill.manual{background:var(--magsoft);color:var(--mag)}
+.pill.ok{background:var(--greensoft);color:var(--green)}
+.pill.warn{background:var(--ambersoft);color:var(--amber)}
+.mono{font-family:var(--mono);font-size:.8rem;word-break:break-all}
+.muted{color:var(--ink2)}
+.small{font-size:.84rem}
+.tok{margin:12px 0;padding:12px 14px;border:2px solid var(--green);border-radius:3px;background:var(--greensoft)}
+.tok code{display:block;font:600 1rem var(--mono);word-break:break-all;margin:6px 0}
+.err{color:var(--red);margin:10px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;
+  padding:10px 16px;border-radius:3px;font:600 .78rem var(--mono);z-index:50;max-width:90vw}
+/* change review */
+.chg{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--rule);
+  border-radius:3px;padding:10px 12px;margin:0 0 6px}
+.chg input[type=checkbox]{width:18px;height:18px;margin-top:2px;flex:0 0 auto}
+.chg .body{flex:1;min-width:0}
+.chg .k{font:600 .62rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:4px}
+.chg.conflict{border-left:4px solid var(--amber)}
+.chg.auto{border-left:4px solid var(--green)}
+.chg .txt{white-space:pre-wrap;font-size:.9rem}
+.chg .was{color:var(--ink2);font-size:.85rem;white-space:pre-wrap}
+del{background:#fbd5dd;color:#7a1430;text-decoration:line-through}
+ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
+.grouphead{display:flex;align-items:center;gap:10px;margin:18px 0 6px}
+.grouphead h3{margin:0}
+.progress{height:6px;background:var(--rule2);border-radius:3px;overflow:hidden;margin:10px 0}
+.progress i{display:block;height:100%;background:var(--mag);width:0}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:6px}
+.three > div{background:var(--paper);border:1px solid var(--rule2);border-radius:3px;padding:6px 8px;font-size:.84rem;white-space:pre-wrap}
+.three b{display:block;font:600 .6rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:3px}
+@media (max-width:720px){ .three{grid-template-columns:1fr} main{padding:16px 14px 60px} }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>IMSOARING SPL Training App <small>Super admin</small></h1>
+  <span class="who" id="who"></span>
+  <button class="b g sm" id="signout" hidden style="color:#fff;border-color:rgba(255,255,255,.4)">Sign out</button>
+</header>
+<nav class="tabs" id="tabs" hidden>
+  <button data-tab="manual">Manual</button>
+  <button data-tab="edits">Phone edits<span class="badge" id="editbadge" hidden></span></button>
+  <button data-tab="bga">New BGA edition</button>
+  <button data-tab="people">Clubs &amp; people</button>
+  <button data-tab="students">Students</button>
+  <button data-tab="privacy">Privacy</button>
+  <button data-tab="ai">AI tasks</button>
+  <button data-tab="auto">Automations<span class="badge" id="autobadge" hidden></span></button>
+  <button data-tab="house">Housekeeping</button>
+</nav>
+<main id="view"></main>
+
+<script>/*__MANUAL_CORE__*/</script>
+<script>/*__PDF_EXTRACT__*/</script>
+<script>
+"use strict";
+const C = ManualCore;
+const $ = s => document.querySelector(s);
+const view = $("#view");
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const fmtDate = t => t ? new Date(t).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "";
+const fmtTime = t => t ? new Date(t).toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
+const TAG = { minor:"Minor edits", manual:"New instructors manual" };
+const SOURCE = { initial:"First master", word:"Word import", edits:"Phone edits", "bga-pdf":"BGA edition" };
+function toast(m){ document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3200); }
+
+/* --------------------------------------------------------------- session
+   The server address is remembered on this computer; the super admin key
+   only for this browser tab, so closing the tab signs out. */
+const A = { server: "", key: "" };
+try { A.server = localStorage.getItem("imsoaring-sa-server") || ""; A.key = sessionStorage.getItem("imsoaring-sa-key") || ""; } catch(e){}
+
+async function api(path, o = {}){
+  const res = await fetch(A.server + path, {
+    method: o.method || (o.body !== undefined ? "POST" : "GET"),
+    headers: { "x-admin-key": A.key, "content-type": "application/json" },
+    body: o.body === undefined ? undefined : JSON.stringify(o.body),
+  });
+  if(o.raw) { if(!res.ok) throw new Error("HTTP " + res.status); return res; }
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ("HTTP " + res.status));
+  return d;
+}
+
+function signInView(err){
+  $("#tabs").hidden = true; $("#signout").hidden = true; $("#who").textContent = "";
+  view.innerHTML = `<div class="panel accent" style="max-width:520px;margin:30px auto">
+    <h2>Sign in</h2>
+    <p class="sub">The super admin key is the <span class="mono">SUPER_ADMIN_KEY</span> secret set on the club server.
+    It's kept for this browser tab only.</p>
+    <label class="l">Server address</label><input type="text" id="srv" placeholder="https://spl-records.yourname.workers.dev" value="${esc(A.server)}">
+    <label class="l">Super admin key</label><input type="password" id="sak">
+    ${err ? `<p class="err">${esc(err)}</p>` : ""}
+    <p style="margin-top:14px"><button class="b" id="go">Sign in</button></p></div>`;
+  $("#go").onclick = async () => {
+    A.server = $("#srv").value.trim().replace(/\/+$/, ""); A.key = $("#sak").value.trim();
+    if(!/^https?:\/\//.test(A.server)) return signInView("The server address must start with https://");
+    try { await api("/superadmin/manual"); }
+    catch(e){ return signInView(/bad admin key/.test(e.message) ? "That key wasn't accepted." : "Couldn't reach the server: " + e.message); }
+    try { localStorage.setItem("imsoaring-sa-server", A.server); sessionStorage.setItem("imsoaring-sa-key", A.key); } catch(e){}
+    start();
+  };
+}
+$("#signout").onclick = () => { try { sessionStorage.removeItem("imsoaring-sa-key"); } catch(e){} A.key = ""; signInView(); };
+
+/* ------------------------------------------------------------- the master */
+const M = { index: null, content: null, version: 0, bga: null, bgaLoaded: false, labels: {} };
+async function loadMaster(){
+  M.index = await api("/superadmin/manual");
+  M.version = M.index.current ? M.index.current.version : 0;
+  M.content = M.version ? await (await api("/superadmin/manual/content?v=" + M.version, { raw: true })).json() : null;
+  M.bgaLoaded = false; M.bga = null;
+  if(M.content) M.labels = labelsOf(M.content);
+}
+async function bgaBaseline(){
+  if(M.bgaLoaded) return M.bga;
+  try { M.bga = await (await api("/superadmin/manual/bga", { raw: true })).json(); } catch(e){ M.bga = null; }
+  M.bgaLoaded = true; return M.bga;
+}
+const labelsOf = c => Object.fromEntries(c.lessons.map(l => [l.id, `Ex ${l.ref} — ${l.name}`])
+  .concat(c.reference.map(l => [l.id, `Section ${l.ref} — ${l.name}`])));
+
+async function downloadWord(content, version){
+  const blob = await C.buildDocx(JSZip, content, { version: String(version), type: "blob",
+    date: new Date().toLocaleDateString("en-GB"), baseline: await bgaBaseline() });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `IMSOARING Instructor Manual v${version}.docx`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function publish(body){
+  const d = await api("/superadmin/manual/publish", { body: { base_version: M.version, ...body } });
+  await loadMaster();
+  toast(`Published version ${d.version} — phones will show “${TAG[d.tag]}”`);
+  return d;
+}
+
+/* --------------------------------------------------------------- tabs */
+let tab = "manual";
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+function render(){
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab));
+  ({ manual: manualView, edits: editsView, bga: bgaView, people: peopleView, students: studentsView, privacy: privacyView, ai: aiView, auto: autoView, house: houseView })[tab]()
+    .catch(e => { view.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
+}
+async function refreshBadge(){
+  try {
+    const [e, h] = await Promise.all([api("/superadmin/edits"), api("/superadmin/card-hidden")]);
+    const n = e.pending.length + h.pending.length;
+    $("#editbadge").hidden = !n; $("#editbadge").textContent = n;
+  } catch(e){}
+  try {
+    const f = await api("/superadmin/automations/first-solo");
+    const n = f.notices.filter(x => x.status === "failed" || (x.status === "pending" && f.settings.mode === "review")).length;
+    $("#autobadge").hidden = !n; $("#autobadge").textContent = n;
+  } catch(e){}
+}
+async function start(){
+  $("#tabs").hidden = false; $("#signout").hidden = false; $("#who").textContent = A.server.replace(/^https?:\/\//, "");
+  view.innerHTML = `<p class="muted">Loading…</p>`;
+  await loadMaster();
+  refreshBadge();
+  render();
+}
+
+/* ============================================================== MANUAL */
+async function manualView(){
+  if(!M.index.r2_bound){
+    view.innerHTML = `<div class="panel warn"><b>No R2 bucket bound for releases.</b> The master manual is stored
+      in the same bucket as app releases — check <span class="mono">wrangler.toml</span> and redeploy the server.</div>`;
+    return;
+  }
+  if(!M.content) return firstMasterView();
+  const cur = M.index.current, bga = M.index.bga;
+  view.innerHTML = `
+    <h2>Instructor manual</h2>
+    <p class="sub">The club master: the manual text and SPL record card every phone shows. Export it to Word to edit it,
+    then import the edited file to review and publish the changes.</p>
+    <div class="panel accent">
+      <div class="row"><div><b style="font-size:1.1rem">Version ${cur.version}</b>
+        <span class="pill ${cur.tag}">${TAG[cur.tag]}</span>
+        <div class="small muted">${SOURCE[cur.source] || cur.source} · published ${fmtTime(cur.published_at)} by ${esc(cur.published_by || "")}</div>
+        <div class="small muted">Based on ${bga ? esc(bga.label) : "no recorded BGA edition"}</div></div>
+        <span class="spacer"></span>
+        <button class="b" id="dlword">Download Word</button>
+        <button class="b g" id="impword">Import edited Word…</button>
+        <input type="file" id="wordfile" accept=".docx" hidden>
+      </div>
+    </div>
+    <h3>Version history</h3>
+    <table class="t"><tr><th>Version<th>Tag<th>Source<th>Published<th>Note<th></tr>
+      ${M.index.versions.map(v => `<tr><td><b>${v.version}</b><td><span class="pill ${v.tag}">${TAG[v.tag]}</span>
+        <td>${SOURCE[v.source] || v.source}<td>${fmtTime(v.published_at)}<br><span class="muted small">${esc(v.published_by || "")}</span>
+        <td class="small">${esc(v.note || "")}${(v.changes || []).length ? `<div class="muted">${v.changes.map(c => `${esc(c.where)}: ${c.n}`).join(" · ")}</div>` : ""}
+        <td><button class="b g sm" data-dlv="${v.version}">Word</button></tr>`).join("")}
+    </table>`;
+  $("#dlword").onclick = async () => { $("#dlword").disabled = true; try { await downloadWord(M.content, M.version); } finally { $("#dlword").disabled = false; } };
+  $("#impword").onclick = () => $("#wordfile").click();
+  $("#wordfile").onchange = () => { const f = $("#wordfile").files[0]; if(f) importWord(f); };
+  view.querySelectorAll("[data-dlv]").forEach(b => b.onclick = async () => {
+    const v = +b.dataset.dlv;
+    const c = v === M.version ? M.content : await (await api("/superadmin/manual/content?v=" + v, { raw: true })).json();
+    downloadWord(c, v);
+  });
+}
+
+async function firstMasterView(){
+  view.innerHTML = `<h2>Create the club master</h2>
+    <p class="sub">There's no master manual yet. The first one is taken from the app currently published on the
+    server (the manual as extracted from the BGA PDF), with every phone correction and card change that's already
+    signed off folded in. That PDF text is also kept as the BGA baseline, so the next BGA edition can be compared
+    against it.</p>
+    <div class="panel accent" id="fm"><p class="muted">Reading the published app…</p></div>`;
+  let base;
+  try {
+    const html = await (await fetch(A.server + "/app")).text();
+    const m = /<script id="content" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+    if(!m) throw new Error("the published app has no content block");
+    base = C.normalise(JSON.parse(m[1].replace(/<\\\//g, "</")));
+  } catch(e){
+    $("#fm").innerHTML = `<p class="err">Couldn't read the published app: ${esc(e.message)}</p>
+      <p class="small">Upload the current app at Housekeeping → App version first, then come back here.</p>`;
+    return;
+  }
+  const [ed, ch] = await Promise.all([api("/superadmin/edits?status=approved"), api("/superadmin/card-hidden?status=approved")]);
+  const folded = C.foldEdits(base, ed.pending, ch.pending);
+  $("#fm").innerHTML = `
+    <p><b>${base.lessons.length}</b> lessons, <b>${base.reference.length}</b> reference sections,
+      <b>${base.card.length}</b> record-card sections read from the published app.</p>
+    <p><b>${ed.pending.length}</b> signed-off text correction(s) and <b>${ch.pending.length}</b> card change(s) will be folded in.
+    ${folded.unmatched.length ? `<br><span class="pill warn">${folded.unmatched.length} no longer match anything and will stay as they are</span>` : ""}</p>
+    <label class="l">Label for the BGA edition this is based on</label>
+    <input type="text" id="bgalabel" value="${esc(base.meta && base.meta.manual || "BGA Instructor Manual")}">
+    <label class="l">Release note phones will see</label>
+    <textarea id="fmnote">The club master manual is now managed centrally. Signed-off corrections are included.</textarea>
+    <p style="margin-top:12px"><button class="b" id="fmgo">Publish version 1</button></p>`;
+  $("#fmgo").onclick = async () => {
+    $("#fmgo").disabled = true;
+    try {
+      const unmatched = new Set(folded.unmatched);
+      await publish({ source: "initial", content: folded.content, note: $("#fmnote").value.trim(),
+        changes: [{ where: "Folded phone corrections", n: ed.pending.length + ch.pending.length - unmatched.size }],
+        bga: { label: $("#bgalabel").value.trim(), content: base },
+        fold: { edits: ed.pending.map(e => e.id).filter(id => !unmatched.has(id)),
+                card_hidden: ch.pending.map(h => h.id).filter(id => !unmatched.has(id)) } });
+      render();
+    } catch(e){ toast(e.message); $("#fmgo").disabled = false; }
+  };
+}
+
+/* ------------------------------------------------------- Word import */
+function wordDiff(a, b){
+  const A = String(a).split(/(\s+)/), B = String(b).split(/(\s+)/);
+  if(A.length * B.length > 250000) return `<del>${esc(a)}</del> <ins>${esc(b)}</ins>`;
+  const n = A.length, m = B.length, dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for(let i = n - 1; i >= 0; i--) for(let j = m - 1; j >= 0; j--)
+    dp[i][j] = A[i] === B[j] ? dp[i+1][j+1] + 1 : Math.max(dp[i+1][j], dp[i][j+1]);
+  let i = 0, j = 0, out = "";
+  while(i < n || j < m){
+    if(i < n && j < m && A[i] === B[j]){ out += esc(A[i]); i++; j++; }
+    else if(j >= m || (i < n && dp[i+1][j] >= dp[i][j+1])) out += `<del>${esc(A[i++])}</del>`;
+    else out += `<ins>${esc(B[j++])}</ins>`;
+  }
+  return out.replace(/<\/del><del>/g, "").replace(/<\/ins><ins>/g, "");
+}
+const ROLE = r => C.ROLE_LABEL[r] || r;
+const TYPE = t => C.TYPE_LABEL[t] || t;
+const BOXN = { brief:"Briefed (B)", taught:"Taught (T)", attempt:"Attempt (A)", sat:"Satisfactory (S)" };
+
+function describeChange(c){
+  switch(c.kind){
+    case "text": return { k: `${TYPE(c.type)} reworded`, h: `<div class="txt">${wordDiff(c.before, c.after)}</div>` };
+    case "type": return { k: `${TYPE(c.before)} → ${TYPE(c.after)}`, h: `<div class="txt">${esc(c.text)}</div>` };
+    case "moved": return { k: c.fromRole !== c.toRole ? `Moved from ${ROLE(c.fromRole)} to ${ROLE(c.toRole)}` : "Moved",
+                           h: `<div class="txt">${esc(c.text)}</div>` };
+    case "added": return { k: `New ${TYPE(c.row.type).toLowerCase()} in ${ROLE(c.row.role)}`, h: `<div class="txt"><ins>${esc(c.row.text)}</ins></div>` };
+    case "deleted": return { k: `${TYPE(c.row.type)} removed`, h: `<div class="txt"><del>${esc(c.row.text)}</del></div>` };
+    case "card-text": return { k: "Card line reworded", h: `<div class="txt">${wordDiff(c.before, c.after)}</div>` };
+    case "card-show": return { k: c.show ? "Card line shown again" : "Card line removed from the card", h: `<div class="txt">${esc(c.text)}</div>` };
+    case "card-box": return { k: `${BOXN[c.box]} box ${c.shown ? "shown" : "hidden"}`, h: `<div class="txt">${esc(c.text)}</div>` };
+    default: return { k: c.kind, h: "" };
+  }
+}
+
+async function importWord(file){
+  view.innerHTML = `<p class="muted">Reading ${esc(file.name)}…</p>`;
+  let parsed;
+  try { parsed = await C.parseDocx(JSZip, await file.arrayBuffer(), M.content); }
+  catch(e){ view.innerHTML = `<p class="err">${esc(e.message)}</p><button class="b g" onclick="render()">Back</button>`; return; }
+  const before = C.contentToRows(M.content);
+  const after = C.assignNewIds(C.fillMissing(parsed, before));
+  const changes = C.compare(before, after, M.labels).filter(c => c.kind !== "missing-lesson" && c.kind !== "card-missing");
+  reviewScreen({
+    title: `Review changes from ${file.name}`,
+    intro: parsed.version && +parsed.version !== M.version
+      ? `<div class="panel warn">This file was exported from version ${esc(parsed.version)}, but the master is now at version ${M.version}.
+         Anything changed in between shows up here as if this file undid it — untick those, or export a fresh copy and redo the edits.</div>` : "",
+    problems: parsed.problems,
+    changes, defaultOn: () => true,
+    note: `Corrections from the Word master (${changes.length} change${changes.length === 1 ? "" : "s"}).`,
+    onPublish: async (accepted, note) => {
+      const rows = C.applyChanges(before, after, changes, accepted);
+      const content = C.rowsToContent(rows, M.content);
+      await publish({ source: "word", content, note,
+        changes: C.summarise(changes.filter(c => accepted.has(c.key)), M.labels) });
+    },
+  });
+}
+
+/* A shared review screen: changes grouped by where they are, each with a
+   tick box, plus whatever problems the import found. */
+function reviewScreen(o){
+  const accepted = new Set(o.changes.filter(o.defaultOn).map(c => c.key));
+  const resolved = {};
+  const groups = new Map();
+  o.changes.forEach(c => { const g = c.sid ? (M.labels[c.sid] || c.label || c.sid) : "Record card";
+    if(!groups.has(g)) groups.set(g, []); groups.get(g).push(c); });
+  view.innerHTML = `
+    <div class="row"><h2 style="margin:0">${esc(o.title)}</h2><span class="spacer"></span>
+      <button class="b g sm" id="rvback">Cancel</button></div>
+    ${o.intro || ""}
+    ${(o.problems || []).length ? `<div class="panel warn"><b>${o.problems.length} thing(s) to know</b>
+      <ul class="small" style="margin:6px 0 0;padding-left:18px">${o.problems.map(p => `<li><b>${esc(M.labels[p.where] || p.where)}</b>: ${esc(p.msg)}</li>`).join("")}</ul></div>` : ""}
+    ${o.changes.length ? `<div class="row" style="margin:10px 0">
+        <span><b id="rvcount"></b></span><span class="spacer"></span>
+        <button class="b g sm" id="rvall">Tick all</button><button class="b g sm" id="rvnone">Untick all</button></div>
+      ${[...groups].map(([g, list]) => `<div class="grouphead"><h3>${esc(g)}</h3><span class="muted small">${list.length}</span></div>
+        ${list.map(c => {
+          const d = o.describe ? o.describe(c) : describeChange(c);
+          return `<label class="chg ${c.conflict ? "conflict" : c.auto ? "auto" : ""}">
+            <input type="checkbox" data-key="${esc(c.key)}" ${accepted.has(c.key) ? "checked" : ""}>
+            <div class="body"><div class="k">${esc(d.k)}</div>${d.h}</div></label>`;
+        }).join("")}`).join("")}`
+      : `<div class="panel ok">No changes — this file matches the current master.</div>`}
+    ${o.changes.length ? `<div class="panel" style="margin-top:18px">
+      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <textarea id="rvnote">${esc(o.note || "")}</textarea>
+      <p class="small muted">Tag: <b>${esc(o.tagLabel || TAG.minor)}</b> — set automatically.</p>
+      <button class="b" id="rvpub">Publish version ${M.version + 1}</button></div>` : ""}`;
+  const count = () => { const el = $("#rvcount"); if(el) el.textContent = `${accepted.size} of ${o.changes.length} ticked`; };
+  count();
+  view.querySelectorAll("[data-key]").forEach(cb => cb.onchange = () => { cb.checked ? accepted.add(cb.dataset.key) : accepted.delete(cb.dataset.key); count(); });
+  view.querySelectorAll("[data-resolve]").forEach(t => t.oninput = () => { resolved[t.dataset.resolve] = t.value; });
+  $("#rvback").onclick = () => render();
+  const all = $("#rvall"), none = $("#rvnone");
+  if(all) all.onclick = () => { o.changes.forEach(c => accepted.add(c.key)); view.querySelectorAll("[data-key]").forEach(cb => cb.checked = true); count(); };
+  if(none) none.onclick = () => { accepted.clear(); view.querySelectorAll("[data-key]").forEach(cb => cb.checked = false); count(); };
+  const pub = $("#rvpub");
+  if(pub) pub.onclick = async () => {
+    if(!accepted.size && !confirm("Nothing is ticked. Publish anyway?")) return;
+    pub.disabled = true; pub.textContent = "Publishing…";
+    try { await o.onPublish(accepted, $("#rvnote").value.trim(), resolved); tab = "manual"; render(); }
+    catch(e){ toast(e.message); pub.disabled = false; pub.textContent = `Publish version ${M.version + 1}`; }
+  };
+}
+
+/* ========================================================= PHONE EDITS */
+function rowLookup(){
+  const map = new Map();
+  if(!M.content) return map;
+  const rows = C.contentToRows(M.content);
+  for(const [sid, rs] of Object.entries(rows.lessons)) rs.forEach(r => map.set(r.id, { ...r, sid }));
+  rows.card.forEach(r => map.set(r.id, { ...r, sid: null }));
+  return map;
+}
+function describeHidden(h, look){
+  const m = /^(.*)#(brief|taught|attempt|sat)!boxes$/.exec(h.id);
+  if(m){ const r = look.get(m[1]); return `${h.hidden ? "Hide" : "Show"} the ${BOXN[m[2]]} box on “${r ? r.text : m[1]}”`; }
+  const r = look.get(h.id);
+  const what = r ? (r.type === "group" ? `the whole section “${r.text}”` : `“${r.text}”`) : h.id;
+  return `${h.hidden ? "Remove" : "Restore"} ${what} ${h.hidden ? "from" : "to"} the card`;
+}
+async function editsView(){
+  const look = rowLookup();
+  const [pe, ph, ae, ah] = await Promise.all([api("/superadmin/edits"), api("/superadmin/card-hidden"),
+    api("/superadmin/edits?status=approved"), api("/superadmin/card-hidden?status=approved")]);
+  const where = id => { const r = look.get(id); return r ? (r.sid ? M.labels[r.sid] : "Record card") : (id.includes(".") ? M.labels[id.split(".")[0]] || id : "Record card"); };
+  view.innerHTML = `
+    <h2>Phone edits</h2>
+    <p class="sub">Corrections any instructor proposes from the app. <b>Sign off</b> to make one live on every phone
+    straight away (you can adjust the wording first); signed-off edits are then folded into the next master version,
+    which is what puts them into the Word document.</p>
+    <h3>Waiting for review (${pe.pending.length + ph.pending.length})</h3>
+    <div id="pend">${pe.pending.length + ph.pending.length ? "" : `<p class="muted">Nothing waiting.</p>`}</div>
+    <h3 style="margin-top:30px">Signed off, not yet in the master (${ae.pending.length + ah.pending.length})</h3>
+    <div id="ready"></div>`;
+  const pend = $("#pend");
+  pe.pending.forEach(e => {
+    const target = e.proposal_for || e.id, r = look.get(target);
+    const cur = e.currently_live || (r ? r.text : e.orig);
+    const canBullet = !r || r.type === "paragraph" || r.type === "bullet";
+    const div = document.createElement("div");
+    div.className = "panel";
+    div.innerHTML = `<div class="small muted">${esc(where(target))} · ${r ? TYPE(r.type) : "text"} ·
+        ${esc(e.proposer || e.updated_by || "")}${e.club ? ` (${esc(e.club)})` : ""} · ${fmtTime(e.updated_at)}</div>
+      ${!r ? `<p class="small"><span class="pill warn">matches nothing in the master</span></p>` : ""}
+      <div class="chg" style="margin:8px 0"><div class="body"><div class="k">Proposed change</div>
+        <div class="txt">${wordDiff(cur || "", e.text || "")}</div></div></div>
+      <label class="l">Wording to sign off</label><textarea class="et">${esc(e.text || "")}</textarea>
+      ${canBullet ? `<label class="small" style="display:flex;gap:6px;align-items:center;margin-top:6px">
+        <input type="checkbox" class="eb" ${(e.bullet === 1 || (e.bullet == null && r && r.type === "bullet")) ? "checked" : ""}> Bullet point</label>` : ""}
+      <div class="row" style="margin-top:10px"><button class="b sm ok">Sign off</button><button class="b g sm danger no">Reject</button></div>`;
+    div.querySelector(".ok").onclick = async () => {
+      const eb = div.querySelector(".eb");
+      await api(`/superadmin/edits/${encodeURIComponent(e.id)}/approve`, { body: { text: div.querySelector(".et").value,
+        bullet: eb ? (eb.checked ? 1 : 0) : undefined } });
+      toast("Signed off — live on every phone"); refreshBadge(); render();
+    };
+    div.querySelector(".no").onclick = async () => { await api(`/superadmin/edits/${encodeURIComponent(e.id)}/reject`, { method: "POST" }); refreshBadge(); render(); };
+    pend.appendChild(div);
+  });
+  ph.pending.forEach(h => {
+    const div = document.createElement("div");
+    div.className = "panel";
+    div.innerHTML = `<div class="small muted">Record card · ${esc(h.proposer || h.updated_by || "")} · ${fmtTime(h.updated_at)}</div>
+      <p style="margin:6px 0 10px">${esc(describeHidden({ ...h, id: h.proposal_for || h.id }, look))}</p>
+      <div class="row"><button class="b sm ok">Sign off</button><button class="b g sm danger no">Reject</button></div>`;
+    div.querySelector(".ok").onclick = async () => { await api(`/superadmin/card-hidden/${encodeURIComponent(h.id)}/approve`, { method: "POST" }); refreshBadge(); render(); };
+    div.querySelector(".no").onclick = async () => { await api(`/superadmin/card-hidden/${encodeURIComponent(h.id)}/reject`, { method: "POST" }); refreshBadge(); render(); };
+    pend.appendChild(div);
+  });
+
+  const ready = $("#ready");
+  if(!ae.pending.length && !ah.pending.length){ ready.innerHTML = `<p class="muted">Nothing to fold in.</p>`; return; }
+  if(!M.content){ ready.innerHTML = `<p class="muted">Create the club master first (Manual tab) — these will be folded into it.</p>`; return; }
+  const folded = C.foldEdits(M.content, ae.pending, ah.pending);
+  const unmatched = new Set(folded.unmatched);
+  const items = ae.pending.map(e => ({ key: "e:" + e.id, id: e.id, table: "edits", label: where(e.id),
+      text: e.text, bullet: e.bullet, cur: (look.get(e.id) || {}).text }))
+    .concat(ah.pending.map(h => ({ key: "h:" + h.id, id: h.id, table: "card_hidden", label: "Record card", text: describeHidden(h, look), hidden: true })));
+  const on = new Set(items.filter(i => !unmatched.has(i.id)).map(i => i.key));
+  ready.innerHTML = `${items.map(i => `<label class="chg ${unmatched.has(i.id) ? "conflict" : ""}">
+      <input type="checkbox" data-fold="${esc(i.key)}" ${on.has(i.key) ? "checked" : ""} ${unmatched.has(i.id) ? "disabled" : ""}>
+      <div class="body"><div class="k">${esc(i.label)}${i.bullet === 1 ? " · as bullet" : i.bullet === 0 ? " · as paragraph" : ""}</div>
+        <div class="txt">${i.hidden ? esc(i.text) : wordDiff(i.cur || "", i.text || "")}</div>
+        ${unmatched.has(i.id) ? `<div class="small" style="color:var(--amber)">No longer matches anything in the master —
+          <button class="b g sm danger" data-rej="${esc(i.table)}|${esc(i.id)}">Reject it</button></div>` : ""}</div></label>`).join("")}
+    <div class="panel" style="margin-top:14px">
+      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <textarea id="foldnote">${items.length - unmatched.size} signed-off correction(s) from instructors.</textarea>
+      <p class="small muted">Tag: <b>${TAG.minor}</b> — set automatically.</p>
+      <button class="b" id="foldgo">Fold into version ${M.version + 1}</button></div>`;
+  ready.querySelectorAll("[data-fold]").forEach(cb => cb.onchange = () => cb.checked ? on.add(cb.dataset.fold) : on.delete(cb.dataset.fold));
+  ready.querySelectorAll("[data-rej]").forEach(b => b.onclick = async ev => {
+    ev.preventDefault();
+    const [table, id] = b.dataset.rej.split("|");
+    await api(`/superadmin/${table === "edits" ? "edits" : "card-hidden"}/${encodeURIComponent(id)}/reject`, { method: "POST" });
+    render();
+  });
+  $("#foldgo").onclick = async () => {
+    const chosenE = ae.pending.filter(e => on.has("e:" + e.id)), chosenH = ah.pending.filter(h => on.has("h:" + h.id));
+    if(!chosenE.length && !chosenH.length) return toast("Nothing ticked");
+    $("#foldgo").disabled = true;
+    try {
+      const f = C.foldEdits(M.content, chosenE, chosenH);
+      const changes = C.summarise(chosenE.map(e => ({ sid: (look.get(e.id) || {}).sid })).concat(chosenH.map(() => ({}))), M.labels);
+      await publish({ source: "edits", content: f.content, note: $("#foldnote").value.trim(), changes,
+        fold: { edits: chosenE.map(e => e.id), card_hidden: chosenH.map(h => h.id) } });
+      tab = "manual"; render();
+    } catch(e){ toast(e.message); $("#foldgo").disabled = false; }
+  };
+}
+
+/* ======================================================= NEW BGA EDITION */
+async function bgaView(){
+  if(!M.content){ view.innerHTML = `<h2>New BGA edition</h2><p class="sub">Create the club master first (Manual tab).</p>`; return; }
+  const bga = M.index.bga;
+  view.innerHTML = `<h2>New BGA edition</h2>
+    <p class="sub">When the BGA publishes a new Instructor Manual, upload the PDF here. It's read in this browser,
+    compared with the edition the master is based on (${bga ? esc(bga.label) : "none recorded"}) and with the club's
+    own changes, and you choose what to take. Changes in places the club never touched are ticked for you;
+    where the club and the BGA both changed the same paragraph, you decide.</p>
+    <div class="panel accent">
+      <label class="l" style="margin-top:0">BGA manual PDF</label><input type="file" id="pdf" accept="application/pdf">
+      <label class="l">Label for this edition</label><input type="text" id="pdflabel" placeholder="e.g. BGA Instructor Manual 2027">
+      <p style="margin-top:12px"><button class="b" id="pdfgo">Read the PDF</button></p>
+      <div class="progress" hidden id="prog"><i></i></div><p class="small muted" id="progtxt"></p>
+    </div>`;
+  $("#pdfgo").onclick = async () => {
+    const f = $("#pdf").files[0];
+    if(!f) return toast("Choose the PDF first");
+    if(typeof PdfExtract === "undefined") return toast("PDF reading isn't available in this build");
+    const label = $("#pdflabel").value.trim() || f.name.replace(/\.pdf$/i, "");
+    $("#pdfgo").disabled = true; $("#prog").hidden = false;
+    try {
+      const previous = M.content.reference.map(l => ({ id: l.id, ref: l.ref, name: l.name, kind: "ref", first: l.pages[0], last: l.pages[1] }))
+        .concat(M.content.lessons.map(l => ({ id: l.id, ref: l.ref, name: l.name, kind: "lesson", first: l.pages[0], last: l.pages[1] })));
+      const result = await PdfExtract.extract(pdfjsLib, await f.arrayBuffer(), {
+        known: M.content, previous, onProgress: (done, total, msg) => {
+          $("#prog i").style.width = Math.round(100 * done / total) + "%"; $("#progtxt").textContent = msg || `Page ${done} of ${total}`; } });
+      bgaReview(result, label);
+    } catch(e){ $("#progtxt").innerHTML = `<span class="err">${esc(e.message)}</span>`; $("#pdfgo").disabled = false; }
+  };
+}
+
+function bgaReview(result, label){
+  bgaBaseline().then(base => {
+    const oldRows = base ? C.contentToRows(base) : C.contentToRows(M.content);
+    const newContent = { ...M.content, meta: { ...M.content.meta, manual: label },
+      lessons: result.lessons, reference: result.reference, card: (base || M.content).card };
+    const newRows = C.contentToRows(newContent);
+    const master = C.contentToRows(M.content);
+    const changes = C.threeWay(oldRows, newRows, master, M.labels);
+    const describe = c => {
+      const three = (a, b, m) => `<div class="three"><div><b>BGA before</b>${esc(a)}</div><div><b>BGA now</b>${wordDiff(a, b)}</div><div><b>Club master</b>${esc(m)}</div></div>`;
+      switch(c.kind){
+        case "bga-text": return { k: c.conflict ? "Conflict — the club changed this too" : "BGA reworded (club hadn't changed it)",
+          h: three(c.bgaBefore, c.bgaAfter, c.master) + (c.conflict ? `<label class="l">Wording to use if ticked</label>
+            <textarea data-resolve="${esc(c.key)}" onclick="event.stopPropagation()">${esc(c.bgaAfter)}</textarea>` : "") };
+        case "bga-deleted": return { k: c.conflict ? "BGA removed this — but the club had changed it" : "BGA removed this",
+          h: `<div class="txt"><del>${esc(c.text)}</del></div>` };
+        case "bga-added": return { k: `New in the BGA edition · ${TYPE(c.row.type)} in ${ROLE(c.row.role)}`,
+          h: `<div class="txt"><ins>${esc(c.row.text)}</ins></div>${c.note ? `<div class="small muted">${esc(c.note)}</div>` : ""}` };
+        case "new-lesson": return { k: "A whole new section in the BGA edition", h: `<div class="txt">${esc(c.rows[0] ? c.rows[0].text : c.sid)}</div>` };
+        case "lesson-gone": return { k: "Section no longer in the BGA edition (kept unless you remove it by hand)", h: "" };
+        default: return describeChange(c);
+      }
+    };
+    const stats = result.stats || {};
+    reviewScreen({
+      title: `Review ${label}`,
+      intro: `<div class="panel ${result.warnings && result.warnings.length ? "warn" : "ok"}">Read <b>${stats.pages || "?"}</b> pages,
+        found <b>${result.lessons.length}</b> lessons and <b>${result.reference.length}</b> reference sections.
+        <b>${changes.filter(c => c.auto).length}</b> change(s) are in places the club never touched (ticked);
+        <b>${changes.filter(c => c.conflict).length}</b> conflict(s) need your decision (unticked).
+        ${(result.warnings || []).length ? `<ul class="small">${result.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`,
+      changes, defaultOn: c => !!c.auto, describe, tagLabel: TAG.manual,
+      note: `New BGA edition: ${label}.`,
+      onPublish: async (accepted, note, resolved) => {
+        const rows = C.applyThreeWay(master, changes, accepted, resolved);
+        const content = C.rowsToContent(rows, M.content);
+        content.meta = { ...content.meta, manual: label };
+        /* page numbers shown in the app follow the new edition */
+        const pagesOf = Object.fromEntries(result.lessons.concat(result.reference).map(l => [l.id, l.pages]));
+        content.lessons.concat(content.reference).forEach(l => { if(pagesOf[l.id]) l.pages = pagesOf[l.id]; });
+        await publish({ source: "bga-pdf", content, note,
+          changes: C.summarise(changes.filter(c => accepted.has(c.key)), M.labels),
+          bga: { label, content: C.normalise(newContent) } });
+      },
+    });
+  });
+}
+
+/* ======================================================= CLUBS & PEOPLE */
+async function peopleView(){
+  const [clubs, ins, reqs] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
+    api("/superadmin/access-requests?status=pending")]);
+  view.innerHTML = `
+    <h2>Clubs</h2>
+    <p class="sub">Each club's admin key is shown once when created or rotated — pass it to that club's CFI,
+    who manages their own instructors at <span class="mono">/admin</span>.</p>
+    <div id="out"></div>
+    <div class="row"><input type="text" id="cn" placeholder="New club name" style="max-width:340px"><button class="b" id="cadd">Create club</button></div>
+    <table class="t" style="margin-top:10px"><tr><th>Club<th>Instructors<th>Created<th></tr>
+      ${clubs.clubs.map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
+        <td>${c.instructors}<td>${fmtDate(c.created_at)}
+        <td><button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
+            <button class="b g sm" data-club="${c.id}|${c.active ? "deactivate" : "reactivate"}">${c.active ? "Deactivate" : "Reactivate"}</button></tr>`).join("")}
+    </table>
+    <h2>Access requests</h2>
+    <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their phone collects the token itself.</p>
+    ${reqs.requests.length ? `<table class="t"><tr><th>Name<th>CAA ref<th>Message<th>Assign to<th></tr>
+      ${reqs.requests.map(r => `<tr><td>${esc(r.name)}<br><span class="muted small">${fmtDate(r.created_at)}</span><td>${esc(r.caa_ref)}<td class="small">${esc(r.message || "—")}
+        <td><select id="arc_${r.id}">${clubs.clubs.filter(c => c.active).map(c => `<option value="${c.id}" ${c.id === "club_unassociated" ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+          <label class="small"><input type="checkbox" id="are_${r.id}"> editor</label>
+        <td><button class="b sm" data-areq="${r.id}|issue">Issue</button> <button class="b g sm danger" data-areq="${r.id}|decline">Decline</button></tr>`).join("")}</table>`
+      : `<p class="muted">No pending requests.</p>`}
+    <h2>All instructors</h2>
+    <p class="sub">What each sign-in can do, per club: BI, FI and Coach, and whether the person is also a student.
+    A club's CFI can change these at <span class="mono">/admin</span> too. Rotating and revoking are handled there.</p>
+    <div id="pout"></div>
+    <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync</tr>
+      ${ins.instructors.map(i => `<tr><td>${esc(i.club_name)}<td class="${i.active ? "" : "off"}">${esc(i.name)} ${i.can_edit ? '<span class="pill ok">editor</span>' : ""}
+        <td>${esc(i.caa_ref)}
+        <td class="small">${[["bi","BI"],["fi","FI"],["coach","Coach"]].map(([k, l]) =>
+          `<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" data-cap="${i.id}|${k}" ${i["cap_" + k] ? "checked" : ""}> ${l}</label>`).join("")}
+        <td class="small">${i.student_id ? `${esc(i.student_name || "linked")} <button class="b g sm" data-stu="${i.id}|unlink">Untick</button>`
+          : `<button class="b g sm" data-stu="${i.id}|create">New record</button> <button class="b g sm" data-stu="${i.id}|link">Link existing</button>`}
+        <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}</tr>`).join("")}</table>`;
+  const show = (title, key, note) => { $("#out").innerHTML = `<div class="tok"><b>${esc(title)}</b><code>${esc(key)}</code>${esc(note)}</div>`; };
+  $("#cadd").onclick = async () => {
+    try { const d = await api("/superadmin/clubs", { body: { name: $("#cn").value } });
+      await peopleView(); show(d.name, d.adminKey, "Give this to the club's CFI — it won't be shown again."); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-club]").forEach(b => b.onclick = async () => {
+    const [id, a] = b.dataset.club.split("|");
+    if(a !== "rotate" && !confirm(`${a[0].toUpperCase() + a.slice(1)} this club?`)) return;
+    try { const d = await api(`/superadmin/clubs/${id}/${a}`, { method: "POST" });
+      await peopleView(); if(d.adminKey) show(d.name, d.adminKey, "The old key stopped working the moment this one was issued."); }
+    catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-cap]").forEach(c => c.onchange = async () => {
+    const id = c.dataset.cap.split("|")[0], body = {};
+    view.querySelectorAll(`[data-cap^="${id}|"]`).forEach(x => { body[x.dataset.cap.split("|")[1]] = x.checked; });
+    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); }
+    catch(e){ toast(e.message); peopleView(); }
+  });
+  const linkStu = async (id, body) => {
+    try { await api(`/superadmin/instructors/${id}/student`, { body }); await peopleView(); toast("Saved"); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-stu]").forEach(b => b.onclick = async () => {
+    const [id, a] = b.dataset.stu.split("|");
+    if(a === "create") return linkStu(id, { create: true });
+    if(a === "unlink") return linkStu(id, {});
+    const q = prompt("Search students by name:");
+    if(!q) return;
+    try {
+      const d = await api("/superadmin/students?q=" + encodeURIComponent(q));
+      const live = d.students.filter(s => !s.merged_into && !s.archived);
+      $("#pout").innerHTML = live.length ? `<div class="panel accent"><b>Link which student record?</b>
+        ${live.map(s => `<p class="small"><button class="b g sm" data-linkto="${esc(s.id)}">${esc(s.name)}</button>
+          started ${esc(s.started || "?")}${s.number ? " · #" + esc(s.number) : ""}</p>`).join("")}</div>`
+        : `<p class="muted">No matching students.</p>`;
+      $("#pout").querySelectorAll("[data-linkto]").forEach(x => x.onclick = () => linkStu(id, { student_id: x.dataset.linkto }));
+    } catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-areq]").forEach(b => b.onclick = async () => {
+    const [id, a] = b.dataset.areq.split("|");
+    if(a === "decline" && !confirm("Decline this request?")) return;
+    try { await api(`/superadmin/access-requests/${id}/${a}`, { body: a === "issue"
+      ? { club_id: $("#arc_" + id).value, can_edit: $("#are_" + id).checked } : {} });
+      toast(a === "issue" ? "Issued — their phone collects it automatically" : "Declined"); peopleView(); }
+    catch(e){ toast(e.message); }
+  });
+}
+
+/* ============================================================= STUDENTS */
+async function studentsView(){
+  view.innerHTML = `
+    <h2>Students</h2>
+    <p class="sub">Find a student to issue or revoke their own access code, or tick two or more records that are the same
+    person to merge them. Merging makes a new record; the originals are archived, never deleted.</p>
+    <div class="row"><input type="search" id="sq" placeholder="Search by name" style="max-width:340px"><button class="b" id="sgo">Search</button></div>
+    <div id="sout" style="margin-top:12px"></div><div id="sres"></div><div id="srev"></div>`;
+  const out = $("#sout");
+  const search = async () => {
+    const q = $("#sq").value.trim(); if(!q) return;
+    const d = await api("/superadmin/students?q=" + encodeURIComponent(q));
+    const live = d.students.filter(s => !s.merged_into);
+    $("#srev").innerHTML = "";
+    $("#sres").innerHTML = live.length ? `<table class="t"><tr><th><th>Name<th>Started<th>Number<th>Status<th></tr>
+      ${live.map(s => `<tr><td><input type="checkbox" class="mpick" value="${esc(s.id)}"><td class="${s.archived ? "off" : ""}">${esc(s.name)}
+        <td>${esc(s.started || "")}<td>${esc(s.number || "")}<td>${s.archived ? "archived" : "active"}
+        <td>${s.archived ? "" : `<button class="b g sm" data-acc="${s.id}">Issue access code</button> <button class="b g sm danger" data-rev="${s.id}">Revoke</button>`}</tr>`).join("")}
+      </table><p><button class="b g" id="mrev">Review selected for merging</button></p>` : `<p class="muted">No matching students.</p>`;
+    $("#sres").querySelectorAll("[data-acc]").forEach(b => b.onclick = async () => {
+      if(!confirm("Issue a new access code? Any earlier code for this student stops working.")) return;
+      const d = await api(`/superadmin/students/${b.dataset.acc}/access`, { method: "POST" });
+      out.innerHTML = `<div class="tok"><b>Code for ${esc(d.name)}</b><code>${esc(d.token)}</code>Send this with the link
+        <span class="mono">${esc(A.server)}/student</span>. It won't be shown again.</div>`;
+    });
+    $("#sres").querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => {
+      if(!confirm("Revoke this student's access code?")) return;
+      await api(`/superadmin/students/${b.dataset.rev}/access/revoke`, { method: "POST" }); toast("Access revoked");
+    });
+    const mrev = $("#mrev"); if(mrev) mrev.onclick = mergeReview;
+  };
+  $("#sgo").onclick = () => search().catch(e => toast(e.message));
+  $("#sq").onkeydown = e => { if(e.key === "Enter") $("#sgo").click(); };
+
+  async function mergeReview(){
+    const ids = [...document.querySelectorAll(".mpick:checked")].map(c => c.value);
+    if(ids.length < 2) return toast("Tick at least two students");
+    const sums = [];
+    for(const id of ids) sums.push(await api("/superadmin/students/" + id));
+    $("#srev").innerHTML = `<div class="panel accent"><h3 style="margin-top:0">Merge ${ids.length} records</h3>
+      ${sums.map(s => `<p class="small"><b>${esc(s.name)}</b> · started ${esc(s.started || "?")}${s.number ? " · #" + esc(s.number) : ""}
+        · ${s.clubs.length ? "seen at " + esc(s.clubs.join(", ")) : "no activity yet"}<br>
+        ${s.counts.marks} marks, ${s.counts.attempts} attempts, ${s.counts.flights} flights, ${s.counts.general_notes} notes</p>`).join("")}
+      <label class="l">Name for the merged record</label><input type="text" id="mname" value="${esc(sums[0].name)}">
+      <label class="l">Started</label><input type="text" id="mstart" value="${esc(sums[0].started || "")}">
+      <label class="l">Student number</label><input type="text" id="mnum" value="${esc(sums[0].number || "")}">
+      <p style="margin-top:12px"><button class="b" id="mgo">Merge</button></p></div>`;
+    $("#mgo").onclick = async () => {
+      if(!confirm("Merge these records? The originals are archived; this can't be undone here.")) return;
+      try { const d = await api("/superadmin/students/merge", { body: { ids, name: $("#mname").value.trim(),
+          started: $("#mstart").value.trim() || null, number: $("#mnum").value.trim() || null } });
+        $("#srev").innerHTML = ""; $("#sres").innerHTML = "";
+        out.innerHTML = `<div class="tok"><b>Merged into ${esc(d.name)}</b><code>${esc(d.accessToken)}</code>The student's new access code — old ones no longer work.</div>`; }
+      catch(e){ toast(e.message); }
+    };
+  }
+}
+
+/* ================================================================ PRIVACY
+   The privacy notice (versioned; students accept each new version) and
+   every student's consent: under 18, guardian, filming. */
+const REL = { parent:"Parent", guardian:"Legal guardian", parental_responsibility:"Parental responsibility" };
+async function privacyView(){
+  const [p, c] = await Promise.all([api("/superadmin/privacy"), api("/superadmin/consents")]);
+  const yn = v => v ? `<span class="pill ok">Yes</span>` : `<span class="pill">No</span>`;
+  const status = r => !r.status || r.status === "none" ? `<span class="pill">Not signed up</span>`
+    : r.status === "awaiting_guardian" ? `<span class="pill warn">Awaiting guardian</span>`
+    : r.privacy_version !== c.notice_version ? `<span class="pill warn">Old notice</span>` : `<span class="pill ok">Signed up</span>`;
+  const counts = { all: c.students.length,
+    active: c.students.filter(r => r.status === "active").length,
+    waiting: c.students.filter(r => r.status === "awaiting_guardian").length,
+    minors: c.students.filter(r => r.minor).length };
+  view.innerHTML = `
+    <h2>Privacy notice</h2>
+    <p class="sub">Shown at <span class="mono">/privacy</span>, on every sign-up and access request. Students accept each
+    version before their record opens, so publishing a new version asks everyone to accept it again.</p>
+    <div class="panel ${p.current.draft ? "warn" : ""}">
+      <p class="small">${p.current.draft ? "<b>The built-in draft is showing.</b> Replace it with the notice from your data protection policy and publish."
+        : `Version ${p.current.version}, published ${fmtTime(p.current.published_at)}.`}</p>
+      <textarea id="ptext" rows="16" style="font:13px/1.5 var(--mono)">${esc(p.current.text)}</textarea>
+      <p class="small muted">Lines starting <span class="mono">## </span> are headings, <span class="mono">- </span> bullets; a blank line starts a new paragraph.</p>
+      <div class="row"><button class="b" id="ppub">Publish as version ${p.current.version + 1}</button>
+        <a class="b g sm" href="${esc(A.server.replace(/\/+$/, ""))}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
+    </div>
+    <h2>Students' consent</h2>
+    <p class="sub">${counts.active} of ${counts.all} signed up · ${counts.minors} under 18 · ${counts.waiting} waiting for a guardian.
+    Filming is off unless given. Instructors' phones see status and filming only, never dates of birth or guardians' details.</p>
+    <table class="t"><tr><th>Student<th>Status<th>Born<th>Guardian<th>Filmed<th>Flying filmed<th></tr>
+      ${c.students.map(r => `<tr><td>${esc(r.name)}${r.number ? ` <span class="muted small">#${esc(r.number)}</span>` : ""}
+        <td>${status(r)}${r.minor ? ` <span class="pill">Under 18</span>` : ""}
+        <td class="small">${esc(r.date_of_birth || "")}
+        <td class="small">${r.guardian_name ? `${esc(r.guardian_name)}<br><span class="muted">${esc(REL[r.guardian_relationship] || "")}${r.guardian_email ? ` · ${esc(r.guardian_email)}` : ""}<br>${fmtTime(r.guardian_signed_at)}</span>` : ""}
+        <td>${r.status === "active" ? yn(r.film_person) : ""}<td>${r.status === "active" ? yn(r.film_flying) : ""}
+        <td>${r.status && r.status !== "none" ? `<button class="b g sm" data-reset="${r.id}">Reset</button>` : ""}</tr>`).join("")
+        || `<tr><td colspan=7 class="muted">No students yet.</td></tr>`}</table>`;
+  $("#ppub").onclick = async () => {
+    const text = $("#ptext").value.trim();
+    if(!confirm(`Publish this as version ${p.current.version + 1}? Every student will be asked to accept it before their record opens again.`)) return;
+    try { const r = await api("/superadmin/privacy", { body: { text } }); toast(`Version ${r.version} published`); privacyView(); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-reset]").forEach(b => b.onclick = async () => {
+    const r = c.students.find(x => x.id === b.dataset.reset);
+    if(!confirm(`Reset ${r.name}'s sign-up? They will give their date of birth and choices again${r.minor ? ", and a guardian will need to sign again" : ""}. Use this to correct a wrong date of birth.`)) return;
+    try { await api(`/superadmin/consents/${r.id}/reset`, { method: "POST" }); toast("Reset"); privacyView(); }
+    catch(e){ toast(e.message); }
+  });
+}
+
+/* ============================================================== AI TASKS
+   The super admin asks Claude a question across every club. The server
+   sends Claude a pseudonymised dataset (students as S-numbers, no names or
+   notes); the key back to real names arrives here only and is applied in
+   this browser. */
+const AI_PRESETS = [
+  "Which students have made no progress in the last 60 days, and how far through the card are they?",
+  "Compare the clubs: students in training, average flights to first solo, and sections where students tend to stall.",
+  "Which students look ready for solo but have no solo authorisation yet?",
+  "Summarise progress across the whole database in a short report for the board.",
+];
+let aiLast = null;
+async function aiView(){
+  const meta = await api("/superadmin/ai/dataset");
+  const n = meta.dataset.students.length;
+  view.innerHTML = `
+    <h2>AI tasks</h2>
+    <p class="sub">Ask Claude about training across every club. Claude sees ${n} student${n === 1 ? "" : "s"} as S-numbers
+    with their clubs, dates, flights and progress through each card section — never names, notes or contact details.
+    Names are put back on this screen only.${meta.dataset.truncated ? " The dataset is capped, so not every student is included." : ""}</p>
+    ${meta.key_set ? "" : `<div class="panel warn">The server has no <span class="mono">ANTHROPIC_API_KEY</span>, so AI tasks can't run yet.</div>`}
+    <div class="panel accent">
+      <label class="l">What do you want to know?</label>
+      <textarea id="aitask" rows="4" placeholder="e.g. Which students have stalled, and where?"></textarea>
+      <div class="row" style="margin-top:8px">${AI_PRESETS.map((p, i) => `<button class="b g sm" data-preset="${i}">${esc(p.split(/[,?:]/)[0])}</button>`).join("")}</div>
+      <div class="row" style="margin-top:12px"><button class="b" id="airun" ${meta.key_set ? "" : "disabled"}>Run</button>
+        <label class="small"><input type="checkbox" id="ainames" checked> Show real names here</label>
+        <span class="spacer"></span><button class="b g sm" id="aidata">Download what Claude sees</button></div>
+    </div>
+    <div id="aires"></div>`;
+  view.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => { $("#aitask").value = AI_PRESETS[+b.dataset.preset]; });
+  const show = () => {
+    if(!aiLast) return;
+    const withNames = $("#ainames").checked;
+    let t = esc(aiLast.text);
+    if(withNames) t = t.replace(/\bS\d{4}\b/g, ref => aiLast.refs[ref] ? `<b title="${ref}">${esc(aiLast.refs[ref].name)}</b>` : ref);
+    $("#aires").innerHTML = `<div class="panel"><p class="small muted">${esc(aiLast.task)} · ${fmtTime(aiLast.at)}</p>
+      <div style="white-space:pre-wrap;line-height:1.55">${t}</div></div>`;
+  };
+  $("#ainames").onchange = show;
+  $("#airun").onclick = async () => {
+    const task = $("#aitask").value.trim();
+    if(!task) return toast("Say what you want to know");
+    $("#airun").disabled = true; $("#aires").innerHTML = `<p class="muted">Asking Claude…</p>`;
+    try { const d = await api("/superadmin/ai/task", { body: { task } }); aiLast = { ...d, task, at: Date.now() }; show(); }
+    catch(e){ $("#aires").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    finally { $("#airun").disabled = false; }
+  };
+  $("#aidata").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(meta.dataset, null, 1)], { type: "application/json" }));
+    a.download = `ai-dataset-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  };
+  show();
+}
+
+/* ========================================================== AUTOMATIONS
+   First solo notifications to the BGA. Off until switched on here; in
+   "review" each one waits for Approve; "auto" sends as soon as it's found.
+   Sending happens on the club server (on a phone sync, or every 15 min). */
+const FS_STATUS = { pending:["Waiting for you",""], approved:["Approved, sending",""], sent:["Sent","ok"],
+  failed:["Failed, will retry","warn"], skipped:["Skipped",""], withdrawn:["Withdrawn before sending",""],
+  retracted:["Sent, then withdrawn","warn"] };
+async function autoView(){
+  const d = await api("/superadmin/automations/first-solo");
+  const s = d.settings;
+  const due = d.notices.filter(n => n.status === "pending" || n.status === "failed");
+  const mode = (k, label, hint) => `<label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0">
+    <input type="radio" name="fsmode" value="${k}" ${s.mode === k ? "checked" : ""}><span><b>${label}</b><br><span class="small muted">${hint}</span></span></label>`;
+  view.innerHTML = `
+    <h2>First solo notifications</h2>
+    <p class="sub">When an instructor signs off <i>First solo completed</i> on a student's card, the club server can tell the
+    BGA. Each notice is an SPL-TDIF attestation file: the student's name and club number, the club, the instructor,
+    the date. No notes and no date of birth. If the sign-off is later cleared, a withdrawal follows.</p>
+    <div class="panel ${s.mode === "off" ? "" : "accent"}">
+      ${mode("off", "Off", "Nothing is found or sent.")}
+      ${mode("review", "Review each one", "Notices wait here until you approve them.")}
+      ${mode("auto", "Send automatically", "Sent as soon as found, from a phone sync or the 15-minute check.")}
+      <label class="l">Send by</label>
+      <select id="fschan" style="max-width:240px"><option value="webhook" ${s.channel === "webhook" ? "selected" : ""}>Webhook (HTTPS)</option>
+        <option value="email" ${s.channel === "email" ? "selected" : ""}>Email</option></select>
+      <div id="fswh" ${s.channel === "webhook" ? "" : "hidden"}>
+        <label class="l">BGA webhook address</label><input type="text" id="fsurl" value="${esc(s.webhook_url)}" placeholder="https://…">
+        <p class="small muted">${d.webhook_secret_set ? "Requests are signed with the <span class=\"mono\">BGA_WEBHOOK_SECRET</span> shared secret."
+          : "No <span class=\"mono\">BGA_WEBHOOK_SECRET</span> is set, so requests are unsigned. Set one with <span class=\"mono\">npx wrangler secret put BGA_WEBHOOK_SECRET</span>."}</p></div>
+      <div id="fsem" ${s.channel === "email" ? "" : "hidden"}>
+        <label class="l">Send to</label><input type="text" id="fsto" value="${esc(s.email_to)}" placeholder="first-solo@…">
+        <label class="l">Send from</label><input type="text" id="fsfrom" value="${esc(s.email_from)}" placeholder="spl@your-domain">
+        <p class="small muted">${d.email_bound ? "The server can send email." : "The server has no <span class=\"mono\">BGA_EMAIL</span> binding yet — see <span class=\"mono\">wrangler.toml</span>."}</p></div>
+      <label class="l">Only sign-offs recorded since</label>
+      <input type="date" id="fssince" style="max-width:200px" value="${s.since ? new Date(s.since).toISOString().slice(0, 10) : ""}">
+      <p class="small muted">Set when first switched on, so older first solos aren't sent. Clear it to include them all.</p>
+      <div class="row" style="margin-top:12px"><button class="b" id="fssave">Save</button>
+        <button class="b g" id="fstest">Send a test notice</button><button class="b g" id="fsrun">Check now</button></div>
+      ${s.updated_at ? `<p class="small muted" style="margin-top:8px">Last changed ${fmtTime(s.updated_at)}${s.updated_by ? ` by ${esc(s.updated_by)}` : ""}.</p>` : ""}
+    </div>
+    <h2>Notices${due.length ? ` <span class="pill warn">${due.length} need attention</span>` : ""}</h2>
+    <table class="t"><tr><th>Found<th>Student<th>Club<th>First solo<th>Status<th></tr>
+      ${d.notices.length ? d.notices.map(n => {
+        const [label, cls] = FS_STATUS[n.status] || [n.status, ""];
+        return `<tr><td class="small">${fmtTime(n.detected_at)}
+          <td>${esc(n.student_name || n.student_id)}${n.kind === "retraction" ? ` <span class="pill warn">withdrawal</span>` : ""}
+          <td class="small">${esc(n.club_name || "")}<td class="small">${esc(n.solo_on || "")}${n.instructor_name ? `<br>${esc(n.instructor_name)}` : ""}
+          <td><span class="pill ${cls}">${label}</span>${n.last_error ? `<br><span class="small muted">${esc(n.last_error)} (${n.attempts} tries)</span>` : ""}
+            ${n.sent_at ? `<br><span class="small muted">${fmtTime(n.sent_at)}</span>` : ""}
+          <td style="white-space:nowrap">${n.status === "pending" ? `<button class="b sm" data-fs="${n.id}" data-a="approve">Approve and send</button> ` : ""}
+            ${n.status === "failed" ? `<button class="b sm" data-fs="${n.id}" data-a="retry">Retry</button> ` : ""}
+            ${["pending", "failed", "approved"].includes(n.status) ? `<button class="b g sm" data-fs="${n.id}" data-a="skip">Skip</button>` : ""}</tr>`;
+      }).join("") : `<tr><td colspan=6 class="muted">None yet.</td></tr>`}</table>`;
+  $("#fschan").onchange = () => { $("#fswh").hidden = $("#fschan").value !== "webhook"; $("#fsem").hidden = $("#fschan").value !== "email"; };
+  $("#fssave").onclick = async () => {
+    const m = (view.querySelector("input[name=fsmode]:checked") || {}).value || "off";
+    if(m === "auto" && s.mode !== "auto" && !confirm("Send first solo notices to the BGA automatically, without your review?")) return;
+    try {
+      await api("/superadmin/automations/first-solo/settings", { body: { mode: m, channel: $("#fschan").value,
+        webhook_url: $("#fsurl").value.trim(), email_to: $("#fsto").value.trim(), email_from: $("#fsfrom").value.trim(),
+        since: $("#fssince").value || null } });
+      toast("Saved"); autoView(); refreshBadge();
+    } catch(e){ toast(e.message); }
+  };
+  $("#fstest").onclick = async () => {
+    try { await api("/superadmin/automations/first-solo/test", { method: "POST" }); toast("Test notice sent"); }
+    catch(e){ toast("Test failed: " + e.message); }
+  };
+  $("#fsrun").onclick = async () => {
+    try { const r = await api("/superadmin/automations/first-solo/run", { method: "POST" });
+      toast(`${r.found} found, ${r.sent} sent${r.failed ? `, ${r.failed} failed` : ""}`); autoView(); refreshBadge(); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-fs]").forEach(b => b.onclick = async () => {
+    if(b.dataset.a === "approve" && !confirm("Send this notice to the BGA now?")) return;
+    try { const r = await api(`/superadmin/automations/first-solo/${b.dataset.fs}/${b.dataset.a}`, { method: "POST" });
+      toast(r.status === "sent" ? "Sent" : r.status === "failed" ? "Couldn't send: " + (r.last_error || "") : "Done"); autoView(); refreshBadge(); }
+    catch(e){ toast(e.message); }
+  });
+}
+
+/* ========================================================== HOUSEKEEPING */
+async function houseView(){
+  const [rel, bak] = await Promise.all([api("/superadmin/release"), api("/superadmin/backups")]);
+  view.innerHTML = `
+    <h2>App version</h2>
+    <p class="sub">Upload a new build of the phone app (<span class="mono">index.html</span>). Every instructor is told
+    on their next sync; nothing installs itself. The manual inside the app file is only used until a phone has
+    the club master, so manual changes never need a new app upload.</p>
+    <div class="panel">
+      <p class="small">${rel.r2_bound ? (rel.release ? `Current: <b>${esc(rel.release.version)}</b>, uploaded ${fmtTime(rel.release.uploaded_at)}` : "Nothing uploaded yet.")
+        : "No RELEASES bucket bound — check wrangler.toml and redeploy."}</p>
+      <div class="row"><input type="text" id="relv" placeholder="Version label, e.g. 2026-12-10" style="max-width:260px">
+        <input type="file" id="relf" accept=".html,text/html" style="max-width:320px"><button class="b" id="relgo">Upload</button></div>
+    </div>
+    <h2>Backups</h2>
+    <p class="sub">Nightly snapshots of every club's data, kept a month (and the 1st of each month for a year).</p>
+    <div class="row"><button class="b g" id="bakrun">Back up now</button></div>
+    <table class="t" style="margin-top:10px"><tr><th>Date<th>Size<th></tr>
+      ${bak.backups.length ? bak.backups.map(b => `<tr><td>${esc(b.name.slice(6, 16))}<td>${Math.round(b.bytes / 1024)} KB
+        <td><button class="b g sm" data-bak="${esc(b.name)}">Download</button></tr>`).join("") : `<tr><td colspan=3 class="muted">None yet.</td></tr>`}</table>
+    <h2>Activity, every club</h2>
+    <p><button class="b g" id="audit">Show activity</button></p><div id="aud"></div>`;
+  $("#relgo").onclick = async () => {
+    const f = $("#relf").files[0], v = $("#relv").value.trim();
+    if(!f || !v) return toast("Choose the file and give it a label");
+    try { await api("/superadmin/release", { body: { version: v, html: await f.text() } }); toast("Uploaded"); houseView(); }
+    catch(e){ toast(e.message); }
+  };
+  $("#bakrun").onclick = async () => { const d = await api("/superadmin/backups/run", { method: "POST" }); toast(`Backup taken: ${d.name}`); houseView(); };
+  view.querySelectorAll("[data-bak]").forEach(b => b.onclick = async () => {
+    const res = await api("/superadmin/backups/" + encodeURIComponent(b.dataset.bak), { raw: true });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob());
+    a.download = "imsoaring-" + b.dataset.bak.slice(6); a.click();
+  });
+  $("#audit").onclick = async () => {
+    const d = await api("/superadmin/audit");
+    $("#aud").innerHTML = `<table class="t"><tr><th>When<th>Who<th>Action<th>Detail</tr>${d.audit.map(a =>
+      `<tr><td class="small">${fmtTime(a.at)}<td class="small">${esc(a.instructor || "")}<td>${esc(a.action)}<td class="small">${esc(a.detail || "")}</tr>`).join("")}</table>`;
+  };
+}
+
+/* ---------------------------------------------------------------- go */
+if(typeof pdfjsLib !== "undefined")
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+if(A.server && A.key) start().catch(() => signInView()); else signInView();
+</script>
+</body>
+</html>

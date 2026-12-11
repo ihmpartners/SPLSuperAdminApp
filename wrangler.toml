@@ -1,0 +1,9 @@
+# The IMSOARING super-admin app: one static page, served by its own Worker.
+# It holds no data and no secrets of its own — it talks to the club server
+# (spl-records) with the SUPER_ADMIN_KEY typed in at sign-in.
+#   node build.mjs && npx wrangler deploy
+name = "imsoaring-superadmin"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
