@@ -247,6 +247,28 @@ d.getElementById("ainames").checked = false; d.getElementById("ainames").dispatc
 ok("and can be shown with S-numbers instead", /S\d{4} is close to first solo/.test(text()));
 delete env.ANTHROPIC_API_KEY;
 
+/* BGA courses */
+tab("people");
+await waitFor(() => d.getElementById("kadd"), "the courses section");
+d.getElementById("kn").value = "BGA FI course"; d.getElementById("kv").value = "Husbands Bosworth";
+d.getElementById("ks").value = "2026-03-02"; d.getElementById("ke").value = "2026-03-08";
+d.getElementById("kadd").click();
+await waitFor(() => d.querySelector("[data-course]"), "the new course");
+ok("the super admin creates a BGA course with its venue and dates", /BGA FI course/.test(text()) && /2026-03-02 to 2026-03-08/.test(text()));
+const kbox = () => d.querySelector("[data-course]");
+kbox().querySelector("[data-kref]").value = "4000001"; kbox().querySelector("[data-kname]").value = "Cath Coach";
+kbox().querySelector("[data-kissue]").click();
+await waitFor(() => /Their sign-in for this course/.test(text()), "a coach's sign-in");
+kbox().querySelector("[data-kref]").value = "4000002"; kbox().querySelector("[data-kname]").value = "Phil Candidate";
+kbox().querySelector("[data-krole]").value = "cand:fi";
+kbox().querySelector("[data-kissue]").click();
+await waitFor(() => /Phil Candidate/.test(kbox().textContent), "a candidate's sign-in");
+ok("and issues its coach's and candidates' sign-ins", /Cath Coach/.test(kbox().textContent) && /FI candidate/.test(kbox().textContent));
+const courseRow = db.prepare("SELECT * FROM clubs WHERE kind = 'course'").get();
+ok("stored as a course with no admin key", courseRow && courseRow.starts_on === "2026-03-02" && !courseRow.admin_key_plain);
+const phil = db.prepare("SELECT * FROM instructors WHERE caa_ref = '4000002'").get();
+ok("the candidate is a candidate for the FI rating, nothing more", phil.cap_candidate === 1 && phil.candidate_for === "fi" && !phil.cap_fi && !phil.cap_bi);
+
 /* review moderation */
 const annPerson = (await (await call("/v1/auth", { method: "POST", headers: auth(tAnn) })).json()).person.id;
 const sc = JSON.stringify({ knowledge: 2, teaching: 2, engagement: 1, exercise: 2, overall: 2 });

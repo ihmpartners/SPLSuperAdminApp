@@ -609,9 +609,11 @@ function bgaReview(result, label){
 }
 
 /* ======================================================= CLUBS & PEOPLE */
+const AIM = { bi: "BI candidate", fi: "FI candidate", revalidation: "9-year review", coach: "Coach in training" };
 async function peopleView(){
   const [clubs, ins, reqs] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
     api("/superadmin/access-requests?status=pending")]);
+  const courses = clubs.clubs.filter(c => c.kind === "course").sort((a, b) => String(b.starts_on).localeCompare(String(a.starts_on)));
   view.innerHTML = `
     <h2>Clubs</h2>
     <p class="sub">Each club's admin key is shown once when created or rotated — pass it to that club's CFI,
@@ -619,28 +621,62 @@ async function peopleView(){
     <div id="out"></div>
     <div class="row"><input type="text" id="cn" placeholder="New club name" style="max-width:340px"><button class="b" id="cadd">Create club</button></div>
     <table class="t" style="margin-top:10px"><tr><th>Club<th>Instructors<th>Created<th></tr>
-      ${clubs.clubs.map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
+      ${clubs.clubs.filter(c => c.kind !== "course").map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
         <td>${c.instructors}<td>${fmtDate(c.created_at)}
         <td><button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
             <button class="b g sm" data-club="${c.id}|${c.active ? "deactivate" : "reactivate"}">${c.active ? "Deactivate" : "Reactivate"}</button></tr>`).join("")}
     </table>
+    <h2>BGA courses</h2>
+    <p class="sub">A BGA course is set up like a club, with a venue and dates. You issue its coaches' and candidates'
+    sign-ins here (a course has no admin key). Coaches on the course see its candidates and run their BI or FI course
+    records; a candidate's record follows them home, where a coach at their club carries it on. After the end date the
+    course's sign-ins read only.</p>
+    <div class="panel">
+      <div class="row"><input type="text" id="kn" placeholder="Course name, e.g. BGA FI course, March" style="flex:2 1 240px">
+        <input type="text" id="kv" placeholder="Venue" style="flex:1 1 160px"></div>
+      <div class="row" style="margin-top:8px"><label class="small">Starts <input type="date" id="ks"></label>
+        <label class="small">Ends <input type="date" id="ke"></label><span class="spacer"></span>
+        <button class="b" id="kadd">Create course</button></div>
+    </div>
+    <div id="kout"></div>
+    ${courses.length ? courses.map(c => {
+      const people = ins.instructors.filter(i => i.club_id === c.id);
+      const closed = c.ends_on && c.ends_on < new Date().toISOString().slice(0, 10);
+      return `<div class="panel ${closed ? "" : "accent"}" data-course="${c.id}">
+        <div class="row"><b>${esc(c.name)}</b>${closed ? `<span class="pill">Finished</span>` : `<span class="pill ok">Open</span>`}
+          <span class="spacer"></span><span class="small muted">${esc(c.venue || "")} · ${esc(c.starts_on || "")} to ${esc(c.ends_on || "")}</span>
+          <button class="b g sm" data-kedit="${c.id}">Change dates</button></div>
+        <table class="t" style="margin-top:8px"><tr><th>Name<th>CAA ref<th>Role<th>Last sync<th></tr>
+          ${people.map(i => `<tr><td class="${i.active ? "" : "off"}">${esc(i.name)}<td>${esc(i.caa_ref)}
+            <td class="small">${i.cap_coach ? "Coach" : ""}${i.cap_coach && i.cap_candidate ? " · " : ""}${i.cap_candidate ? esc(AIM[i.candidate_for] || "Candidate") : ""}
+            <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}
+            <td><button class="b g sm" data-kins="${i.id}|rotate">New token</button>
+              <button class="b g sm" data-kins="${i.id}|${i.active ? "revoke" : "restore"}">${i.active ? "Revoke" : "Restore"}</button></tr>`).join("")
+            || `<tr><td colspan=5 class="muted">No one on this course yet.</td></tr>`}</table>
+        <div class="row" style="margin-top:10px"><input type="text" data-kref placeholder="CAA ref" style="flex:1 1 110px">
+          <input type="text" data-kname placeholder="Name" style="flex:2 1 160px">
+          <select data-krole style="flex:1 1 170px"><option value="coach">Coach</option>
+            ${Object.entries(AIM).map(([k, l]) => `<option value="cand:${k}">${esc(l)}</option>`).join("")}</select>
+          <button class="b sm" data-kissue="${c.id}">Issue sign-in</button></div>
+      </div>`; }).join("") : `<p class="muted">No courses yet.</p>`}
     <h2>Access requests</h2>
     <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their phone collects the token itself.</p>
     ${reqs.requests.length ? `<table class="t"><tr><th>Name<th>CAA ref<th>Message<th>Assign to<th></tr>
       ${reqs.requests.map(r => `<tr><td>${esc(r.name)}<br><span class="muted small">${fmtDate(r.created_at)}</span><td>${esc(r.caa_ref)}<td class="small">${esc(r.message || "—")}
-        <td><select id="arc_${r.id}">${clubs.clubs.filter(c => c.active).map(c => `<option value="${c.id}" ${c.id === "club_unassociated" ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <td><select id="arc_${r.id}">${clubs.clubs.filter(c => c.active && c.kind !== "course").map(c => `<option value="${c.id}" ${c.id === "club_unassociated" ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <label class="small"><input type="checkbox" id="are_${r.id}"> editor</label>
         <td><button class="b sm" data-areq="${r.id}|issue">Issue</button> <button class="b g sm danger" data-areq="${r.id}|decline">Decline</button></tr>`).join("")}</table>`
       : `<p class="muted">No pending requests.</p>`}
     <h2>All instructors</h2>
-    <p class="sub">What each sign-in can do, per club: BI, FI and Coach, and whether the person is also a student.
+    <p class="sub">What each sign-in can do, per club or course: BI, FI, Coach and Candidate (being coached, and for what), and whether the person is also a student.
     A club's CFI can change these at <span class="mono">/admin</span> too. Rotating and revoking are handled there.</p>
     <div id="pout"></div>
     <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync</tr>
       ${ins.instructors.map(i => `<tr><td>${esc(i.club_name)}<td class="${i.active ? "" : "off"}">${esc(i.name)} ${i.can_edit ? '<span class="pill ok">editor</span>' : ""}
         <td>${esc(i.caa_ref)}
-        <td class="small">${[["bi","BI"],["fi","FI"],["coach","Coach"]].map(([k, l]) =>
-          `<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" data-cap="${i.id}|${k}" ${i["cap_" + k] ? "checked" : ""}> ${l}</label>`).join("")}
+        <td class="small">${(i.club_kind === "course" ? [["coach","Coach"],["candidate","Candidate"]] : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]]).map(([k, l]) =>
+          `<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" data-cap="${i.id}|${k}" ${i["cap_" + k] ? "checked" : ""}> ${l}</label>`).join("")}${
+          i.cap_candidate ? `<select data-aim="${i.id}" style="width:auto">${Object.entries(AIM).map(([k, l]) => `<option value="${k}" ${i.candidate_for === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
         <td class="small">${i.student_id ? `${esc(i.student_name || "linked")} <button class="b g sm" data-stu="${i.id}|unlink">Untick</button>`
           : `<button class="b g sm" data-stu="${i.id}|create">New record</button> <button class="b g sm" data-stu="${i.id}|link">Link existing</button>`}
         <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}</tr>`).join("")}</table>`;
@@ -657,10 +693,47 @@ async function peopleView(){
       await peopleView(); if(d.adminKey) show(d.name, d.adminKey, "The old key stopped working the moment this one was issued."); }
     catch(e){ toast(e.message); }
   });
+  const saveCaps = async id => {
+    const body = {};
+    view.querySelectorAll(`[data-cap^="${id}|"]`).forEach(x => { body[x.dataset.cap.split("|")[1]] = x.checked; });
+    const aim = view.querySelector(`[data-aim="${id}"]`); if(aim) body.candidate_for = aim.value;
+    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); if(body.candidate !== !!aim) peopleView(); }
+    catch(e){ toast(e.message); peopleView(); }
+  };
+  view.querySelectorAll("[data-aim]").forEach(c => c.onchange = () => saveCaps(c.dataset.aim));
+  $("#kadd").onclick = async () => {
+    try { const d = await api("/superadmin/clubs", { body: { kind: "course", name: $("#kn").value, venue: $("#kv").value,
+        starts_on: $("#ks").value, ends_on: $("#ke").value } });
+      await peopleView(); toast(`${d.name} created`); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-kedit]").forEach(b => b.onclick = async () => {
+    const c = courses.find(x => x.id === b.dataset.kedit);
+    const st = prompt("Start date (YYYY-MM-DD):", c.starts_on || ""); if(st === null) return;
+    const en = prompt("End date (YYYY-MM-DD):", c.ends_on || ""); if(en === null) return;
+    try { await api(`/superadmin/clubs/${c.id}/details`, { body: { starts_on: st.trim(), ends_on: en.trim() } }); toast("Dates saved"); peopleView(); }
+    catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-kissue]").forEach(b => b.onclick = async () => {
+    const box = b.closest("[data-course]"), role = box.querySelector("[data-krole]").value;
+    const body = { caa_ref: box.querySelector("[data-kref]").value, name: box.querySelector("[data-kname]").value };
+    if(role === "coach") body.coach = true; else { body.candidate = true; body.candidate_for = role.split(":")[1]; }
+    try { const d = await api(`/superadmin/clubs/${b.dataset.kissue}/instructors`, { body });
+      await peopleView(); $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their sign-in for this course: they add it on their phone under Settings → Add another club. It won't be shown again.</div>`; }
+    catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-kins]").forEach(b => b.onclick = async () => {
+    const [id, a] = b.dataset.kins.split("|");
+    if(a === "revoke" && !confirm("Revoke this sign-in? It stops working straight away.")) return;
+    try { const d = await api(`/superadmin/instructors/${id}/${a}`, { method: "POST" });
+      await peopleView(); if(d.token) $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their new sign-in. The old one stopped working.</div>`; }
+    catch(e){ toast(e.message); }
+  });
   view.querySelectorAll("[data-cap]").forEach(c => c.onchange = async () => {
     const id = c.dataset.cap.split("|")[0], body = {};
     view.querySelectorAll(`[data-cap^="${id}|"]`).forEach(x => { body[x.dataset.cap.split("|")[1]] = x.checked; });
-    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); }
+    const aim = view.querySelector(`[data-aim="${id}"]`); if(aim) body.candidate_for = aim.value;
+    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); if(c.dataset.cap.endsWith("|candidate")) peopleView(); }
     catch(e){ toast(e.message); peopleView(); }
   });
   const linkStu = async (id, body) => {

@@ -2,7 +2,7 @@
 
 The IMSOARING SPL Training App's super-admin console: a separate browser app
 for the club master manual (Word export and import, folding phone edits, new
-BGA editions read in the browser), the record card, clubs and people, students,
+BGA editions read in the browser), the record card, clubs, BGA courses and people, students,
 first solo notifications, AI tasks, privacy and consent, moderation of the
 anonymous reviews of instructors and coaches, and housekeeping.
 
