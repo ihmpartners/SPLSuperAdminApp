@@ -105,6 +105,7 @@ ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
   <button data-tab="people">Clubs &amp; people</button>
   <button data-tab="students">Students</button>
   <button data-tab="privacy">Privacy</button>
+  <button data-tab="reviews">Reviews<span class="badge" id="revbadge" hidden></span></button>
   <button data-tab="ai">AI tasks</button>
   <button data-tab="auto">Automations<span class="badge" id="autobadge" hidden></span></button>
   <button data-tab="house">Housekeeping</button>
@@ -202,7 +203,7 @@ let tab = "manual";
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 function render(){
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab));
-  ({ manual: manualView, edits: editsView, bga: bgaView, people: peopleView, students: studentsView, privacy: privacyView, ai: aiView, auto: autoView, house: houseView })[tab]()
+  ({ manual: manualView, edits: editsView, bga: bgaView, people: peopleView, students: studentsView, privacy: privacyView, reviews: reviewsView, ai: aiView, auto: autoView, house: houseView })[tab]()
     .catch(e => { view.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
 async function refreshBadge(){
@@ -215,6 +216,10 @@ async function refreshBadge(){
     const f = await api("/superadmin/automations/first-solo");
     const n = f.notices.filter(x => x.status === "failed" || (x.status === "pending" && f.settings.mode === "review")).length;
     $("#autobadge").hidden = !n; $("#autobadge").textContent = n;
+  } catch(e){}
+  try {
+    const r = await api("/superadmin/reviews");
+    $("#revbadge").hidden = !r.counts.reported; $("#revbadge").textContent = r.counts.reported;
   } catch(e){}
 }
 async function start(){
@@ -793,6 +798,60 @@ async function privacyView(){
     const r = c.students.find(x => x.id === b.dataset.reset);
     if(!confirm(`Reset ${r.name}'s sign-up? They will give their date of birth and choices again${r.minor ? ", and a guardian will need to sign again" : ""}. Use this to correct a wrong date of birth.`)) return;
     try { await api(`/superadmin/consents/${r.id}/reset`, { method: "POST" }); toast("Reset"); privacyView(); }
+    catch(e){ toast(e.message); }
+  });
+}
+
+/* ================================================================ REVIEWS
+   Moderation of the anonymous reviews students write of instructors and
+   instructors write of coaches. Who wrote a review isn't stored, so it
+   can't be shown here either. Reported reviews come first. Hiding takes a
+   review out of the reviewee's view and out of the count that releases
+   held reviews; redacting edits its words and keeps its ratings. */
+const RV_AREAS = [["knowledge","Knowledge"],["teaching","Teaching"],["engagement","Engagement"],["exercise","Exercise mgmt"],["overall","Overall"]];
+const RV_SCALE = ["Unsatisfactory","Needs improvement","Meets expectations","Good","Excellent"];
+let rvFilter = "reported";
+async function reviewsView(){
+  const d = await api("/superadmin/reviews");
+  const st = r => r.hidden ? `<span class="pill warn">Hidden</span>` : !r.released_on ? `<span class="pill">Held</span>`
+    : `<span class="pill ok">Shown${r.release_now ? " (reviewer released)" : ""}</span>`;
+  const F = { reported: r => r.reported, held: r => !r.released_on && !r.hidden, shown: r => r.released_on && !r.hidden, hidden: r => r.hidden, all: () => true };
+  const list = d.reviews.filter(F[rvFilter]);
+  view.innerHTML = `
+    <h2>Reviews</h2>
+    <p class="sub">Students review the instructors who taught them; instructors review their coaches. Reviews are anonymous —
+    who wrote one isn't stored, so it isn't shown here. A reviewee sees reviews once more than ${d.threshold} build up over their
+    last ${d.window} sessions, unless the writer released theirs. Reviewees can report a review they think is abusive, untrue or
+    identifies someone. Ratings: 1 ${RV_SCALE[0]} … 5 ${RV_SCALE[4]}.</p>
+    <div class="row" style="margin-bottom:12px">${[["reported","Reported",d.counts.reported],["held","Held",d.counts.held],
+      ["shown","Shown",null],["hidden","Hidden",d.counts.hidden],["all","All",d.counts.all]].map(([k, l, n]) =>
+      `<button class="b ${rvFilter === k ? "" : "g"} sm" data-rvf="${k}">${l}${n != null ? ` (${n})` : ""}</button>`).join("")}</div>
+    ${list.length ? list.map(r => `<div class="panel ${r.reported ? "accent" : r.hidden ? "warn" : ""}" data-rv="${r.id}">
+      <div class="row"><b>${esc(r.reviewee_name || r.reviewee_id)}</b><span class="pill">${r.role === "coach" ? "Coach" : "Instructor"}</span>
+        ${st(r)}${r.redacted ? `<span class="pill minor">Redacted</span>` : ""}${r.opted_out ? `<span class="pill">Opted out</span>` : ""}
+        <span class="spacer"></span><span class="small muted">${esc(r.clubs || "")} · session ${esc(r.session_date)} · written ${esc(r.created_on)}</span></div>
+      ${r.reported ? `<p class="small" style="margin:8px 0 0;color:var(--mag)"><b>Reported ${esc(r.reported_on || "")}</b>${r.report_note ? `: ${esc(r.report_note)}` : ""}</p>` : ""}
+      ${r.hidden ? `<p class="small" style="margin:8px 0 0"><b>Hidden ${esc(r.hidden_on || "")}:</b> ${esc(r.hidden_reason || "")}</p>` : ""}
+      <p class="small" style="margin:8px 0 4px">${RV_AREAS.map(([k, l]) => `${l} <b>${r.scores[k] || "–"}</b>`).join(" · ")}</p>
+      <label class="l">Strengths</label><textarea data-rvs rows="2">${esc(r.strengths || "")}</textarea>
+      <label class="l">Areas for improvement</label><textarea data-rvi rows="2">${esc(r.improvement || "")}</textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="b g sm" data-rvact="redact">Save edited text</button>
+        ${r.hidden ? `<button class="b g sm" data-rvact="restore">Restore</button>` : `<button class="b g sm" data-rvact="hide">Hide</button>`}
+        ${r.reported ? `<button class="b g sm" data-rvact="dismiss">Dismiss report</button>` : ""}
+        <span class="spacer"></span><button class="b g sm danger" data-rvact="delete">Delete</button></div>
+    </div>`).join("") : `<p class="muted">Nothing here.</p>`}`;
+  view.querySelectorAll("[data-rvf]").forEach(b => b.onclick = () => { rvFilter = b.dataset.rvf; reviewsView(); });
+  view.querySelectorAll("[data-rvact]").forEach(b => b.onclick = async () => {
+    const box = b.closest("[data-rv]"), id = box.dataset.rv, act = b.dataset.rvact;
+    const r = d.reviews.find(x => x.id === id), about = `${r.reviewee_name}'s review from ${r.session_date}`;
+    const body = {};
+    if(act === "hide"){ const why = prompt(`Why hide ${about}? (kept with it, for the record)`); if(!why || !why.trim()) return; body.reason = why.trim(); }
+    if(act === "delete" && !confirm(`Delete ${about} for good? Hiding keeps it on record; deleting doesn't. The same session can't be reviewed again either way.`)) return;
+    if(act === "redact"){ body.strengths = box.querySelector("[data-rvs]").value; body.improvement = box.querySelector("[data-rvi]").value;
+      if(!confirm(`Save the edited text of ${about}? Its ratings stay as they are.`)) return; }
+    try { await api(`/superadmin/reviews/${id}/${act}`, { body }); toast({ hide:"Hidden", restore:"Restored", redact:"Text saved", dismiss:"Report dismissed", delete:"Deleted" }[act]);
+      refreshBadge(); reviewsView(); }
     catch(e){ toast(e.message); }
   });
 }

@@ -247,5 +247,38 @@ d.getElementById("ainames").checked = false; d.getElementById("ainames").dispatc
 ok("and can be shown with S-numbers instead", /S\d{4} is close to first solo/.test(text()));
 delete env.ANTHROPIC_API_KEY;
 
+/* review moderation */
+const annPerson = (await (await call("/v1/auth", { method: "POST", headers: auth(tAnn) })).json()).person.id;
+const sc = JSON.stringify({ knowledge: 2, teaching: 2, engagement: 1, exercise: 2, overall: 2 });
+const addRev = (id, extra) => db.prepare(`INSERT INTO reviews (id, reviewee_id, role, session_date, reviewer_key, rating, scores, strengths, improvement,
+  release_now, created_on, released_on, hidden, reported, reported_on, report_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  .run(id, annPerson, "instructor", "2026-12-01", "k_" + id, 2, sc, extra.s || null, extra.i || null, 0, "2026-12-02", extra.rel || null, 0, extra.rep ? 1 : 0, extra.rep ? "2026-12-03" : null, extra.rep || null);
+addRev("rev_one", { i: "Shouted at Jo Bloggs on the launch point", rel: "2026-12-02", rep: "Names another student" });
+addRev("rev_two", { s: "Calm", rel: null });
+const refreshBadges = await w.eval("refreshBadge()");
+await waitFor(() => !d.getElementById("revbadge").hidden && d.getElementById("revbadge").textContent === "1", "the reviews badge");
+ok("a reported review puts a badge on the Reviews tab", true);
+tab("reviews");
+await waitFor(() => d.querySelector('[data-rv="rev_one"]'), "the reported review");
+ok("Reviews opens on the reported ones, with the report", !d.querySelector('[data-rv="rev_two"]') && /Names another student/.test(text()) && /Ann Instructor/.test(text()));
+ok("with the five ratings and the text, and nothing about who wrote it", /Knowledge 2/.test(text()) && /Overall 2/.test(text()) && !/k_rev_one/.test(d.getElementById("view").innerHTML));
+const box = () => d.querySelector('[data-rv="rev_one"]');
+box().querySelector("[data-rvi]").value = "Raised voice on the launch point";
+box().querySelector('[data-rvact="redact"]').click();
+await waitFor(() => db.prepare("SELECT redacted FROM reviews WHERE id = 'rev_one'").get().redacted === 1, "the redaction");
+const red = db.prepare("SELECT improvement, reported, scores FROM reviews WHERE id = 'rev_one'").get();
+ok("redacting edits the words, keeps the ratings and clears the report", red.improvement === "Raised voice on the launch point" && red.reported === 0 && red.scores === sc);
+d.querySelector('[data-rvf="all"]').click();
+await waitFor(() => d.querySelector('[data-rv="rev_two"]'), "all reviews");
+ok("All shows held reviews too", /Held/.test(d.querySelector('[data-rv="rev_two"]').textContent));
+w.prompt = () => "Not about the instruction";
+d.querySelector('[data-rv="rev_two"] [data-rvact="hide"]').click();
+await waitFor(() => db.prepare("SELECT hidden FROM reviews WHERE id = 'rev_two'").get().hidden === 1, "hiding");
+ok("hiding records the reason", db.prepare("SELECT hidden_reason FROM reviews WHERE id = 'rev_two'").get().hidden_reason === "Not about the instruction");
+await waitFor(() => d.querySelector('[data-rv="rev_two"] [data-rvact="restore"]'), "the restore button");
+d.querySelector('[data-rv="rev_two"] [data-rvact="delete"]').click();
+await waitFor(() => !db.prepare("SELECT 1 FROM reviews WHERE id = 'rev_two'").get(), "deleting");
+ok("deleting removes it", true);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
