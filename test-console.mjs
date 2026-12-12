@@ -269,6 +269,27 @@ ok("stored as a course with no admin key", courseRow && courseRow.starts_on === 
 const phil = db.prepare("SELECT * FROM instructors WHERE caa_ref = '4000002'").get();
 ok("the candidate is a candidate for the FI rating, nothing more", phil.cap_candidate === 1 && phil.candidate_for === "fi" && !phil.cap_fi && !phil.cap_bi);
 
+/* joining by QR code */
+const vale = db.prepare("SELECT id FROM clubs WHERE name = 'Vale Gliding Club'").get().id;
+const vcode = (await (await call(`/superadmin/clubs/${vale}/join-code`, { headers: sa })).json()).code;
+await call(`/v1/join/${vcode}/student`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Jo Joiner" }) });
+await call(`/v1/join/${vcode}/request`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Ned Newinstructor", caa_ref: "3000099",
+  privacy_version: (await (await call("/v1/privacy")).json()).version }) });
+tab("people");
+await waitFor(() => d.querySelector(`[data-joins="${vale}"]`), "the club's join button");
+d.querySelector(`[data-joins="${vale}"]`).click();
+await waitFor(() => /Jo Joiner/.test(text()), "the join panel");
+ok("the console shows a club's join code, who's asking and who joined", text().includes(vcode) && /Ned Newinstructor/.test(text()) && /Jo Joiner/.test(text()), text().slice(text().indexOf("Join code") - 50, text().indexOf("Join code") + 400));
+ok("and the access requests list says which club they asked for", /Asked to join Vale Gliding Club/.test(text()));
+d.querySelector('[data-jr] [data-jt="fi"]').checked = true;
+d.querySelector('[data-jr] [data-ja="approve"]').click();
+await waitFor(() => db.prepare("SELECT 1 FROM instructors WHERE caa_ref = '3000099' AND cap_fi = 1").get(), "the approval");
+ok("the super admin can approve a join request", true);
+await waitFor(() => d.querySelector("[data-dr]"), "the deregister button");
+d.querySelector("[data-dr]").click();
+await waitFor(() => db.prepare("SELECT active FROM club_students").get().active === 0, "deregistering");
+ok("and deregister a student", true);
+
 /* review moderation */
 const annPerson = (await (await call("/v1/auth", { method: "POST", headers: auth(tAnn) })).json()).person.id;
 const sc = JSON.stringify({ knowledge: 2, teaching: 2, engagement: 1, exercise: 2, overall: 2 });

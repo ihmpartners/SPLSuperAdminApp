@@ -610,6 +610,44 @@ function bgaReview(result, label){
 
 /* ======================================================= CLUBS & PEOPLE */
 const AIM = { bi: "BI candidate", fi: "FI candidate", revalidation: "9-year review", coach: "Coach in training" };
+/* A club's or course's join code (what its QR code carries), people asking
+   to join it, and the students who joined it by QR code. The club's CFI
+   approves instructors at /admin and coaches approve on a course; you can
+   too, here. */
+async function joinsPanel(id, c){
+  const base = `/superadmin/clubs/${id}`;
+  const [code, reqs, stus] = await Promise.all([api(base + "/join-code"), api(base + "/join-requests"), api(base + "/students")]);
+  const course = c.kind === "course";
+  $("#out").innerHTML = `<div class="panel accent"><div class="row"><b>${esc(c.name)}</b><span class="spacer"></span>
+      <span class="mono">Join code ${esc(code.code || "")}</span><button class="b g sm" id="jrot">Change it</button>
+      <button class="b g sm" id="jclose">Close</button></div>
+    <p class="small muted">Instructors and coaches show this as a QR code from the app; changing it stops old QR codes and posters working.</p>
+    <h3>Asking to join</h3>${reqs.requests.length ? `<table class="t">${reqs.requests.map(r => `<tr data-jr="${r.id}"><td>${esc(r.name)}<br><span class="mono">${esc(r.caa_ref)}</span>
+      <td class="small">${course ? (r.role === "coach" ? "Coach" : esc(AIM[r.candidate_for] || "Candidate"))
+        : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]].map(([k, l]) => `<label style="margin-right:6px"><input type="checkbox" data-jt="${k}"> ${l}</label>`).join("") +
+          `<select data-jaim style="width:auto">${Object.entries(AIM).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>`}
+      <td><button class="b sm" data-ja="approve">Approve</button> <button class="b g sm danger" data-ja="decline">Decline</button></tr>`).join("")}</table>`
+      : `<p class="muted small">No one waiting.</p>`}
+    ${course ? "" : `<h3>Students who joined</h3>${stus.students.length ? `<table class="t">${stus.students.map(x => `<tr><td>${esc(x.name)}
+      <td class="small">joined ${fmtDate(x.joined_at)}<td class="small">${x.consent === "active" ? "Signed up" : x.consent === "awaiting_guardian" ? "Waiting for a guardian" : "Not signed up"}
+      <td><button class="b g sm danger" data-dr="${x.student_id}">Deregister</button></tr>`).join("")}</table>` : `<p class="muted small">None yet.</p>`}`}</div>`;
+  try { $("#out").scrollIntoView({ block: "nearest" }); } catch(e){}
+  const again = () => joinsPanel(id, c);
+  $("#jclose").onclick = () => { $("#out").innerHTML = ""; };
+  $("#jrot").onclick = async () => { if(!confirm("Change the join code? Old QR codes and posters stop working.")) return;
+    try { await api(base + "/join-code", { method: "POST" }); toast("Join code changed"); again(); } catch(e){ toast(e.message); } };
+  $("#out").querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => {
+    const row = b.closest("[data-jr]"), body = {};
+    row.querySelectorAll("[data-jt]").forEach(x => { body[x.dataset.jt] = x.checked; });
+    const aim = row.querySelector("[data-jaim]"); if(aim) body.candidate_for = aim.value;
+    try { await api(`${base}/join-requests/${row.dataset.jr}/${b.dataset.ja}`, { body }); toast(b.dataset.ja === "approve" ? "Approved — their phone collects its sign-in" : "Declined"); again(); }
+    catch(e){ toast(e.message); }
+  });
+  $("#out").querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => {
+    if(!confirm("Deregister this student from the club? Their record is kept; their access code stops working unless they belong to another club.")) return;
+    try { await api(`${base}/students/${b.dataset.dr}/deregister`, { method: "POST" }); toast("Deregistered"); again(); } catch(e){ toast(e.message); }
+  });
+}
 async function peopleView(){
   const [clubs, ins, reqs] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
     api("/superadmin/access-requests?status=pending")]);
@@ -623,7 +661,8 @@ async function peopleView(){
     <table class="t" style="margin-top:10px"><tr><th>Club<th>Instructors<th>Created<th></tr>
       ${clubs.clubs.filter(c => c.kind !== "course").map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
         <td>${c.instructors}<td>${fmtDate(c.created_at)}
-        <td><button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
+        <td><button class="b g sm" data-joins="${c.id}">Join code &amp; students</button>
+            <button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
             <button class="b g sm" data-club="${c.id}|${c.active ? "deactivate" : "reactivate"}">${c.active ? "Deactivate" : "Reactivate"}</button></tr>`).join("")}
     </table>
     <h2>BGA courses</h2>
@@ -645,7 +684,8 @@ async function peopleView(){
       return `<div class="panel ${closed ? "" : "accent"}" data-course="${c.id}">
         <div class="row"><b>${esc(c.name)}</b>${closed ? `<span class="pill">Finished</span>` : `<span class="pill ok">Open</span>`}
           <span class="spacer"></span><span class="small muted">${esc(c.venue || "")} · ${esc(c.starts_on || "")} to ${esc(c.ends_on || "")}</span>
-          <button class="b g sm" data-kedit="${c.id}">Change dates</button></div>
+          <button class="b g sm" data-kedit="${c.id}">Change dates</button>
+          <button class="b g sm" data-joins="${c.id}">Join code &amp; requests</button></div>
         <table class="t" style="margin-top:8px"><tr><th>Name<th>CAA ref<th>Role<th>Last sync<th></tr>
           ${people.map(i => `<tr><td class="${i.active ? "" : "off"}">${esc(i.name)}<td>${esc(i.caa_ref)}
             <td class="small">${i.cap_coach ? "Coach" : ""}${i.cap_coach && i.cap_candidate ? " · " : ""}${i.cap_candidate ? esc(AIM[i.candidate_for] || "Candidate") : ""}
@@ -663,7 +703,8 @@ async function peopleView(){
     <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their phone collects the token itself.</p>
     ${reqs.requests.length ? `<table class="t"><tr><th>Name<th>CAA ref<th>Message<th>Assign to<th></tr>
       ${reqs.requests.map(r => `<tr><td>${esc(r.name)}<br><span class="muted small">${fmtDate(r.created_at)}</span><td>${esc(r.caa_ref)}<td class="small">${esc(r.message || "—")}
-        <td><select id="arc_${r.id}">${clubs.clubs.filter(c => c.active && c.kind !== "course").map(c => `<option value="${c.id}" ${c.id === "club_unassociated" ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <td>${r.requested_club_name ? `<div class="small">Asked to join <b>${esc(r.requested_club_name)}</b>${r.requested_role && r.requested_role !== "instructor" ? ` as ${esc(r.requested_role === "candidate" ? (AIM[r.candidate_for] || "candidate") : "coach")}` : ""}</div>` : ""}
+          <select id="arc_${r.id}">${clubs.clubs.filter(c => c.active && c.kind !== "course").map(c => `<option value="${c.id}" ${(r.requested_club_id ? c.id === r.requested_club_id : c.id === "club_unassociated") ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <label class="small"><input type="checkbox" id="are_${r.id}"> editor</label>
         <td><button class="b sm" data-areq="${r.id}|issue">Issue</button> <button class="b g sm danger" data-areq="${r.id}|decline">Decline</button></tr>`).join("")}</table>`
       : `<p class="muted">No pending requests.</p>`}
@@ -707,6 +748,7 @@ async function peopleView(){
       await peopleView(); toast(`${d.name} created`); }
     catch(e){ toast(e.message); }
   };
+  view.querySelectorAll("[data-joins]").forEach(b => b.onclick = () => joinsPanel(b.dataset.joins, clubs.clubs.find(c => c.id === b.dataset.joins)));
   view.querySelectorAll("[data-kedit]").forEach(b => b.onclick = async () => {
     const c = courses.find(x => x.id === b.dataset.kedit);
     const st = prompt("Start date (YYYY-MM-DD):", c.starts_on || ""); if(st === null) return;
