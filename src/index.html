@@ -100,7 +100,7 @@ ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
 </header>
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="manual">Manual</button>
-  <button data-tab="edits">Phone edits<span class="badge" id="editbadge" hidden></span></button>
+  <button data-tab="edits">Mobile device edits<span class="badge" id="editbadge" hidden></span></button>
   <button data-tab="bga">New BGA edition</button>
   <button data-tab="people">Clubs &amp; people</button>
   <button data-tab="students">Students</button>
@@ -123,7 +123,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp
 const fmtDate = t => t ? new Date(t).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "";
 const fmtTime = t => t ? new Date(t).toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
 const TAG = { minor:"Minor edits", manual:"New instructors manual" };
-const SOURCE = { initial:"First master", word:"Word import", edits:"Phone edits", "bga-pdf":"BGA edition" };
+const SOURCE = { initial:"First master", word:"Word import", edits:"Mobile device edits", "bga-pdf":"BGA edition" };
 function toast(m){ document.querySelectorAll(".toast").forEach(t => t.remove());
   const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t);
   setTimeout(() => t.remove(), 3200); }
@@ -194,7 +194,7 @@ async function downloadWord(content, version){
 async function publish(body){
   const d = await api("/superadmin/manual/publish", { body: { base_version: M.version, ...body } });
   await loadMaster();
-  toast(`Published version ${d.version} — phones will show “${TAG[d.tag]}”`);
+  toast(`Published version ${d.version} — mobile devices will show “${TAG[d.tag]}”`);
   return d;
 }
 
@@ -241,7 +241,7 @@ async function manualView(){
   const cur = M.index.current, bga = M.index.bga;
   view.innerHTML = `
     <h2>Instructor manual</h2>
-    <p class="sub">The club master: the manual text and SPL record card every phone shows. Export it to Word to edit it,
+    <p class="sub">The club master: the manual text and SPL record card every mobile device shows. Export it to Word to edit it,
     then import the edited file to review and publish the changes.</p>
     <div class="panel accent">
       <div class="row"><div><b style="font-size:1.1rem">Version ${cur.version}</b>
@@ -274,7 +274,7 @@ async function manualView(){
 async function firstMasterView(){
   view.innerHTML = `<h2>Create the club master</h2>
     <p class="sub">There's no master manual yet. The first one is taken from the app currently published on the
-    server (the manual as extracted from the BGA PDF), with every phone correction and card change that's already
+    server (the manual as extracted from the BGA PDF), with every correction and card change made on mobile devices that's already
     signed off folded in. That PDF text is also kept as the BGA baseline, so the next BGA edition can be compared
     against it.</p>
     <div class="panel accent" id="fm"><p class="muted">Reading the published app…</p></div>`;
@@ -298,7 +298,7 @@ async function firstMasterView(){
     ${folded.unmatched.length ? `<br><span class="pill warn">${folded.unmatched.length} no longer match anything and will stay as they are</span>` : ""}</p>
     <label class="l">Label for the BGA edition this is based on</label>
     <input type="text" id="bgalabel" value="${esc(base.meta && base.meta.manual || "BGA Instructor Manual")}">
-    <label class="l">Release note phones will see</label>
+    <label class="l">Release note mobile devices will see</label>
     <textarea id="fmnote">The club master manual is now managed centrally. Signed-off corrections are included.</textarea>
     <p style="margin-top:12px"><button class="b" id="fmgo">Publish version 1</button></p>`;
   $("#fmgo").onclick = async () => {
@@ -306,7 +306,7 @@ async function firstMasterView(){
     try {
       const unmatched = new Set(folded.unmatched);
       await publish({ source: "initial", content: folded.content, note: $("#fmnote").value.trim(),
-        changes: [{ where: "Folded phone corrections", n: ed.pending.length + ch.pending.length - unmatched.size }],
+        changes: [{ where: "Folded mobile device corrections", n: ed.pending.length + ch.pending.length - unmatched.size }],
         bga: { label: $("#bgalabel").value.trim(), content: base },
         fold: { edits: ed.pending.map(e => e.id).filter(id => !unmatched.has(id)),
                 card_hidden: ch.pending.map(h => h.id).filter(id => !unmatched.has(id)) } });
@@ -400,7 +400,7 @@ function reviewScreen(o){
         }).join("")}`).join("")}`
       : `<div class="panel ok">No changes — this file matches the current master.</div>`}
     ${o.changes.length ? `<div class="panel" style="margin-top:18px">
-      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <label class="l" style="margin-top:0">Release note mobile devices will see</label>
       <textarea id="rvnote">${esc(o.note || "")}</textarea>
       <p class="small muted">Tag: <b>${esc(o.tagLabel || TAG.minor)}</b> — set automatically.</p>
       <button class="b" id="rvpub">Publish version ${M.version + 1}</button></div>` : ""}`;
@@ -443,8 +443,8 @@ async function editsView(){
     api("/superadmin/edits?status=approved"), api("/superadmin/card-hidden?status=approved")]);
   const where = id => { const r = look.get(id); return r ? (r.sid ? M.labels[r.sid] : "Record card") : (id.includes(".") ? M.labels[id.split(".")[0]] || id : "Record card"); };
   view.innerHTML = `
-    <h2>Phone edits</h2>
-    <p class="sub">Corrections any instructor proposes from the app. <b>Sign off</b> to make one live on every phone
+    <h2>Mobile device edits</h2>
+    <p class="sub">Corrections any instructor proposes from the app. <b>Sign off</b> to make one live on every mobile device
     straight away (you can adjust the wording first); signed-off edits are then folded into the next master version,
     which is what puts them into the Word document.</p>
     <h3>Waiting for review (${pe.pending.length + ph.pending.length})</h3>
@@ -471,7 +471,7 @@ async function editsView(){
       const eb = div.querySelector(".eb");
       await api(`/superadmin/edits/${encodeURIComponent(e.id)}/approve`, { body: { text: div.querySelector(".et").value,
         bullet: eb ? (eb.checked ? 1 : 0) : undefined } });
-      toast("Signed off — live on every phone"); refreshBadge(); render();
+      toast("Signed off — live on every mobile device"); refreshBadge(); render();
     };
     div.querySelector(".no").onclick = async () => { await api(`/superadmin/edits/${encodeURIComponent(e.id)}/reject`, { method: "POST" }); refreshBadge(); render(); };
     pend.appendChild(div);
@@ -503,7 +503,7 @@ async function editsView(){
         ${unmatched.has(i.id) ? `<div class="small" style="color:var(--amber)">No longer matches anything in the master —
           <button class="b g sm danger" data-rej="${esc(i.table)}|${esc(i.id)}">Reject it</button></div>` : ""}</div></label>`).join("")}
     <div class="panel" style="margin-top:14px">
-      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <label class="l" style="margin-top:0">Release note mobile devices will see</label>
       <textarea id="foldnote">${items.length - unmatched.size} signed-off correction(s) from instructors.</textarea>
       <p class="small muted">Tag: <b>${TAG.minor}</b> — set automatically.</p>
       <button class="b" id="foldgo">Fold into version ${M.version + 1}</button></div>`;
@@ -640,7 +640,7 @@ async function joinsPanel(id, c){
     const row = b.closest("[data-jr]"), body = {};
     row.querySelectorAll("[data-jt]").forEach(x => { body[x.dataset.jt] = x.checked; });
     const aim = row.querySelector("[data-jaim]"); if(aim) body.candidate_for = aim.value;
-    try { await api(`${base}/join-requests/${row.dataset.jr}/${b.dataset.ja}`, { body }); toast(b.dataset.ja === "approve" ? "Approved — their phone collects its sign-in" : "Declined"); again(); }
+    try { await api(`${base}/join-requests/${row.dataset.jr}/${b.dataset.ja}`, { body }); toast(b.dataset.ja === "approve" ? "Approved — their mobile device collects its sign-in" : "Declined"); again(); }
     catch(e){ toast(e.message); }
   });
   $("#out").querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => {
@@ -700,7 +700,7 @@ async function peopleView(){
           <button class="b sm" data-kissue="${c.id}">Issue sign-in</button></div>
       </div>`; }).join("") : `<p class="muted">No courses yet.</p>`}
     <h2>Access requests</h2>
-    <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their phone collects the token itself.</p>
+    <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their mobile device collects the token itself.</p>
     ${reqs.requests.length ? `<table class="t"><tr><th>Name<th>CAA ref<th>Message<th>Assign to<th></tr>
       ${reqs.requests.map(r => `<tr><td>${esc(r.name)}<br><span class="muted small">${fmtDate(r.created_at)}</span><td>${esc(r.caa_ref)}<td class="small">${esc(r.message || "—")}
         <td>${r.requested_club_name ? `<div class="small">Asked to join <b>${esc(r.requested_club_name)}</b>${r.requested_role && r.requested_role !== "instructor" ? ` as ${esc(r.requested_role === "candidate" ? (AIM[r.candidate_for] || "candidate") : "coach")}` : ""}</div>` : ""}
@@ -761,7 +761,7 @@ async function peopleView(){
     const body = { caa_ref: box.querySelector("[data-kref]").value, name: box.querySelector("[data-kname]").value };
     if(role === "coach") body.coach = true; else { body.candidate = true; body.candidate_for = role.split(":")[1]; }
     try { const d = await api(`/superadmin/clubs/${b.dataset.kissue}/instructors`, { body });
-      await peopleView(); $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their sign-in for this course: they add it on their phone under Settings → Add another club. It won't be shown again.</div>`; }
+      await peopleView(); $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their sign-in for this course: they add it on their mobile device under Settings → Add another club. It won't be shown again.</div>`; }
     catch(e){ toast(e.message); }
   });
   view.querySelectorAll("[data-kins]").forEach(b => b.onclick = async () => {
@@ -803,7 +803,7 @@ async function peopleView(){
     if(a === "decline" && !confirm("Decline this request?")) return;
     try { await api(`/superadmin/access-requests/${id}/${a}`, { body: a === "issue"
       ? { club_id: $("#arc_" + id).value, can_edit: $("#are_" + id).checked } : {} });
-      toast(a === "issue" ? "Issued — their phone collects it automatically" : "Declined"); peopleView(); }
+      toast(a === "issue" ? "Issued — their mobile device collects it automatically" : "Declined"); peopleView(); }
     catch(e){ toast(e.message); }
   });
 }
@@ -894,7 +894,7 @@ async function privacyView(){
     </div>
     <h2>Students' consent</h2>
     <p class="sub">${counts.active} of ${counts.all} signed up · ${counts.minors} under 18 · ${counts.waiting} waiting for a guardian.
-    Filming is off unless given. Instructors' phones see status and filming only, never dates of birth or guardians' details.</p>
+    Filming is off unless given. Instructors' mobile devices see status and filming only, never dates of birth or guardians' details.</p>
     <table class="t"><tr><th>Student<th>Status<th>Born<th>Guardian<th>Filmed<th>Flying filmed<th></tr>
       ${c.students.map(r => `<tr><td>${esc(r.name)}${r.number ? ` <span class="muted small">#${esc(r.number)}</span>` : ""}
         <td>${status(r)}${r.minor ? ` <span class="pill">Under 18</span>` : ""}
@@ -1030,7 +1030,7 @@ async function aiView(){
 /* ========================================================== AUTOMATIONS
    First solo notifications to the BGA. Off until switched on here; in
    "review" each one waits for Approve; "auto" sends as soon as it's found.
-   Sending happens on the club server (on a phone sync, or every 15 min). */
+   Sending happens on the club server (on a mobile device sync, or every 15 min). */
 const FS_STATUS = { pending:["Waiting for you",""], approved:["Approved, sending",""], sent:["Sent","ok"],
   failed:["Failed, will retry","warn"], skipped:["Skipped",""], withdrawn:["Withdrawn before sending",""],
   retracted:["Sent, then withdrawn","warn"] };
@@ -1048,7 +1048,7 @@ async function autoView(){
     <div class="panel ${s.mode === "off" ? "" : "accent"}">
       ${mode("off", "Off", "Nothing is found or sent.")}
       ${mode("review", "Review each one", "Notices wait here until you approve them.")}
-      ${mode("auto", "Send automatically", "Sent as soon as found, from a phone sync or the 15-minute check.")}
+      ${mode("auto", "Send automatically", "Sent as soon as found, from a mobile device sync or the 15-minute check.")}
       <label class="l">Send by</label>
       <select id="fschan" style="max-width:240px"><option value="webhook" ${s.channel === "webhook" ? "selected" : ""}>Webhook (HTTPS)</option>
         <option value="email" ${s.channel === "email" ? "selected" : ""}>Email</option></select>
@@ -1113,8 +1113,8 @@ async function houseView(){
   const [rel, bak] = await Promise.all([api("/superadmin/release"), api("/superadmin/backups")]);
   view.innerHTML = `
     <h2>App version</h2>
-    <p class="sub">Upload a new build of the phone app (<span class="mono">index.html</span>). Every instructor is told
-    on their next sync; nothing installs itself. The manual inside the app file is only used until a phone has
+    <p class="sub">Upload a new build of the mobile device app (<span class="mono">index.html</span>). Every instructor is told
+    on their next sync; nothing installs itself. The manual inside the app file is only used until a mobile device has
     the club master, so manual changes never need a new app upload.</p>
     <div class="panel">
       <p class="small">${rel.r2_bound ? (rel.release ? `Current: <b>${esc(rel.release.version)}</b>, uploaded ${fmtTime(rel.release.uploaded_at)}` : "Nothing uploaded yet.")
