@@ -219,6 +219,8 @@ ok("approved and sent to the BGA as an SPL-TDIF file",
 tab("privacy");
 await waitFor(() => d.getElementById("ppub"), "privacy screen");
 ok("the built-in draft notice is shown until one is published", /built-in draft is showing/.test(text()) && /Draft privacy notice/.test(d.getElementById("ptext").value));
+ok("the Privacy tab shows what tonight's retention run will do, and each club's choice", /Tonight:/.test(text()) &&
+   /training records anonymised/.test(text()) && !!d.querySelector("[data-rtx]") && !!d.getElementById("rtrun"));
 ok("students are listed as not signed up yet, with filming off", /Tess Trainee/.test(text()) && /Not signed up/.test(text()));
 d.getElementById("ptext").value = "## Privacy notice\nIMSOARING looks after your training record for your club.\n\n## Your rights\n- See it\n- Correct it";
 d.getElementById("ppub").click();

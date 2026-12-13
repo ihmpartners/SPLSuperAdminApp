@@ -151,6 +151,14 @@ async function api(path, o = {}){
   return d;
 }
 
+/* Saving a file the server sends (an export of one person's data). */
+async function downloadFrom(path){
+  const res = await api(path, { raw: true });
+  const name = ((res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "export.json";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast("Downloaded " + name);
+}
 function signInView(err){
   $("#tabs").hidden = true; $("#signout").hidden = true; $("#who").textContent = "";
   view.innerHTML = `<div class="panel accent" style="max-width:520px;margin:30px auto">
@@ -719,7 +727,7 @@ async function peopleView(){
     <p class="sub">What each sign-in can do, per club or course: BI, FI, Coach and Candidate (being coached, and for what), and whether the person is also a student.
     A club's CFI can change these at <span class="mono">/admin</span> too. Rotating and revoking are handled there.</p>
     <div id="pout"></div>
-    <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync</tr>
+    <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync<th>Their data</tr>
       ${ins.instructors.map(i => `<tr><td>${esc(i.club_name)}<td class="${i.active ? "" : "off"}">${esc(i.name)} ${i.can_edit ? '<span class="pill ok">editor</span>' : ""}
         <td>${esc(i.caa_ref)}
         <td class="small">${(i.club_kind === "course" ? [["coach","Coach"],["candidate","Candidate"]] : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]]).map(([k, l]) =>
@@ -727,7 +735,18 @@ async function peopleView(){
           i.cap_candidate ? `<select data-aim="${i.id}" style="width:auto">${Object.entries(AIM).map(([k, l]) => `<option value="${k}" ${i.candidate_for === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
         <td class="small">${i.student_id ? `${esc(i.student_name || "linked")} <button class="b g sm" data-stu="${i.id}|unlink">Untick</button>`
           : `<button class="b g sm" data-stu="${i.id}|create">New record</button> <button class="b g sm" data-stu="${i.id}|link">Link existing</button>`}
-        <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}</tr>`).join("")}</table>`;
+        <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}
+        <td>${/^REMOVED-/.test(i.caa_ref) ? `<span class="muted small">Erased</span>` : `<button class="b g sm" data-pexp="${i.id}">Export</button>
+          <button class="b g sm danger" data-perase="${i.id}">Erase</button>`}</tr>`).join("")}</table>`;
+  view.querySelectorAll("[data-pexp]").forEach(b => b.onclick = () => downloadFrom(`/superadmin/instructors/${b.dataset.pexp}/export`).catch(e => toast(e.message)));
+  view.querySelectorAll("[data-perase]").forEach(b => b.onclick = async () => {
+    const i = ins.instructors.find(x => x.id === b.dataset.perase);
+    const t = prompt(`Erase ${i.name}? Every sign-in they have is revoked, and their name, CAA reference, coaching notes, ` +
+      `course records and reviews of them are deleted. Their name stays on what they signed in students' records. Export first if they asked for a copy. Type ERASE to confirm.`);
+    if(t === null) return;
+    try { await api(`/superadmin/instructors/${i.id}/erase`, { body: { confirm: t.trim().toUpperCase() } }); toast("Erased"); peopleView(); }
+    catch(e){ toast(e.message); }
+  });
   const show = (title, key, note) => { $("#out").innerHTML = `<div class="tok"><b>${esc(title)}</b><code>${esc(key)}</code>${esc(note)}</div>`; };
   $("#cadd").onclick = async () => {
     try { const d = await api("/superadmin/clubs", { body: { name: $("#cn").value } });
@@ -820,7 +839,8 @@ async function studentsView(){
   view.innerHTML = `
     <h2>Students</h2>
     <p class="sub">Find a student to issue or revoke their own access code, or tick two or more records that are the same
-    person to merge them. Merging makes a new record; the originals are archived, never deleted.</p>
+    person to merge them. Merging makes a new record; the originals are archived, never deleted.
+    Export gives everything held about a student, for a request to see their data; anonymise or erase answers a request to delete it.</p>
     <div class="row"><input type="search" id="sq" placeholder="Search by name" style="max-width:340px"><button class="b" id="sgo">Search</button></div>
     <div id="sout" style="margin-top:12px"></div><div id="sres"></div><div id="srev"></div>`;
   const out = $("#sout");
@@ -832,7 +852,10 @@ async function studentsView(){
     $("#sres").innerHTML = live.length ? `<table class="t"><tr><th><th>Name<th>Started<th>Number<th>Status<th></tr>
       ${live.map(s => `<tr><td><input type="checkbox" class="mpick" value="${esc(s.id)}"><td class="${s.archived ? "off" : ""}">${esc(s.name)}
         <td>${esc(s.started || "")}<td>${esc(s.number || "")}<td>${s.archived ? "archived" : "active"}
-        <td>${s.archived ? "" : `<button class="b g sm" data-acc="${s.id}">Issue access code</button> <button class="b g sm danger" data-rev="${s.id}">Revoke</button>`}</tr>`).join("")}
+        <td>${s.archived ? "" : `<button class="b g sm" data-acc="${s.id}">Issue access code</button> <button class="b g sm danger" data-rev="${s.id}">Revoke</button>`}
+          <button class="b g sm" data-sexp="${s.id}">Export</button>
+          ${s.name === "Former student" ? "" : `<button class="b g sm danger" data-serase="${s.id}|anonymise">Anonymise</button>`}
+          <button class="b g sm danger" data-serase="${s.id}|erase">Erase</button></tr>`).join("")}
       </table><p><button class="b g" id="mrev">Review selected for merging</button></p>` : `<p class="muted">No matching students.</p>`;
     $("#sres").querySelectorAll("[data-acc]").forEach(b => b.onclick = async () => {
       if(!confirm("Issue a new access code? Any earlier code for this student stops working.")) return;
@@ -843,6 +866,17 @@ async function studentsView(){
     $("#sres").querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => {
       if(!confirm("Revoke this student's access code?")) return;
       await api(`/superadmin/students/${b.dataset.rev}/access/revoke`, { method: "POST" }); toast("Access revoked");
+    });
+    $("#sres").querySelectorAll("[data-sexp]").forEach(b => b.onclick = () => downloadFrom(`/superadmin/students/${b.dataset.sexp}/export`).catch(e => toast(e.message)));
+    $("#sres").querySelectorAll("[data-serase]").forEach(b => b.onclick = async () => {
+      const [id, mode] = b.dataset.serase.split("|"), st = live.find(x => x.id === id);
+      const t = prompt(mode === "erase"
+        ? `Erase ${st.name}'s record completely? Everything is deleted, training included, and can't be brought back (it leaves the backups as they expire). Type ERASE to confirm.`
+        : `Anonymise ${st.name}'s record? The name, notes and everything from signing up are deleted; what was trained and when is kept as "Former student". Type ANONYMISE to confirm.`);
+      if(t === null) return;
+      try { await api(`/superadmin/students/${id}/erase`, { body: { mode, confirm: t.trim().toUpperCase() } });
+        toast(mode === "erase" ? "Erased" : "Anonymised"); search(); }
+      catch(e){ toast(e.message); }
     });
     const mrev = $("#mrev"); if(mrev) mrev.onclick = mergeReview;
   };
@@ -878,10 +912,14 @@ async function studentsView(){
    every student's consent: under 18, guardian, filming. */
 const REL = { parent:"Parent", guardian:"Legal guardian", parental_responsibility:"Parental responsibility" };
 async function privacyView(){
-  const [p, c] = await Promise.all([api("/superadmin/privacy"), api("/superadmin/consents")]);
+  const [p, c, rt] = await Promise.all([api("/superadmin/privacy"), api("/superadmin/consents"), api("/superadmin/retention")]);
+  const T = rt.tonight, RL = [["training_records_anonymised", "training records anonymised"], ["dates_of_birth_deleted", "dates of birth deleted"],
+    ["guardian_details_deleted", "guardians' details deleted"], ["reviews_deleted", "reviews deleted"],
+    ["access_requests_deleted", "old access requests deleted"], ["first_solo_notices_deleted", "first-solo notices deleted"]];
   const yn = v => v ? `<span class="pill ok">Yes</span>` : `<span class="pill">No</span>`;
   const status = r => !r.status || r.status === "none" ? `<span class="pill">Not signed up</span>`
     : r.status === "awaiting_guardian" ? `<span class="pill warn">Awaiting guardian</span>`
+    : r.status === "awaiting_witness" ? `<span class="pill warn">Awaiting witness</span>`
     : r.privacy_version !== c.notice_version ? `<span class="pill warn">Old notice</span>` : `<span class="pill ok">Signed up</span>`;
   const counts = { all: c.students.length,
     active: c.students.filter(r => r.status === "active").length,
@@ -899,6 +937,15 @@ async function privacyView(){
       <div class="row"><button class="b" id="ppub">Publish as version ${p.current.version + 1}</button>
         <a class="b g sm" href="${esc(pubServer())}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
     </div>
+    <h2>Retention</h2>
+    <p class="sub">Runs every night. Training records are anonymised ${rt.years} years after a student's last training session
+    (${rt.years + rt.extra_years} where a club chose to keep them longer); dates of birth go at 18, guardians' details a year later;
+    reviews after 2 years; declined requests after 90 days and issued ones after a year; first-solo notices after 2 years.</p>
+    <div class="panel"><p class="small"><b>Tonight:</b> ${RL.map(([k, l]) => `${T[k]} ${l}`).join(" · ")}</p>
+      <div class="row"><button class="b g sm" id="rtrun">Run it now</button></div>
+      <table class="t" style="margin-top:10px"><tr><th>Club<th>Keeps training records</tr>
+        ${rt.clubs.map(cl => `<tr><td>${esc(cl.name)}<td><label class="small"><input type="checkbox" data-rtx="${cl.id}" ${cl.retain_extra ? "checked" : ""}>
+          ${rt.extra_years} years longer (${rt.years + (cl.retain_extra ? rt.extra_years : 0)} in all)</label></tr>`).join("")}</table></div>
     <h2>Students' consent</h2>
     <p class="sub">${counts.active} of ${counts.all} signed up · ${counts.minors} under 18 · ${counts.waiting} waiting for a guardian.
     Filming is off unless given. Instructors' mobile devices see status and filming only, never dates of birth or guardians' details.</p>
@@ -910,6 +957,15 @@ async function privacyView(){
         <td>${r.status === "active" ? yn(r.film_person) : ""}<td>${r.status === "active" ? yn(r.film_flying) : ""}
         <td>${r.status && r.status !== "none" ? `<button class="b g sm" data-reset="${r.id}">Reset</button>` : ""}</tr>`).join("")
         || `<tr><td colspan=7 class="muted">No students yet.</td></tr>`}</table>`;
+  $("#rtrun").onclick = async () => {
+    if(!confirm("Apply the retention schedule now, rather than tonight? What it deletes can't be brought back.")) return;
+    try { const r = await api("/superadmin/retention/run", { method: "POST" }); toast(RL.map(([k, l]) => `${r.done[k]} ${l}`).join(", ")); privacyView(); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-rtx]").forEach(x => x.onchange = async () => {
+    try { await api(`/superadmin/clubs/${x.dataset.rtx}/retention`, { body: { retain_extra: x.checked } }); toast("Saved"); privacyView(); }
+    catch(e){ toast(e.message); privacyView(); }
+  });
   $("#ppub").onclick = async () => {
     const text = $("#ptext").value.trim();
     if(!confirm(`Publish this as version ${p.current.version + 1}? Every student will be asked to accept it before their record opens again.`)) return;
