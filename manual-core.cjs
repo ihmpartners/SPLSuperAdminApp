@@ -367,7 +367,7 @@ const ManualCore = (() => {
       : norm(r.text) + "\u0000" + r.type);
 
     let body = "";
-    body += para("IMSOARING SPL Training App — Instructor Manual (club master)", { style: "Title" });
+    body += para("IMSOARING SPLTrack — Instructor Manual (club master)", { style: "Title" });
     body += para(`Version ${o.version || "?"}${o.date ? " · exported " + o.date : ""}. ` +
                  `${content.meta && content.meta.manual ? content.meta.manual + ". " : ""}` +
                  `${content.meta && content.meta.note ? content.meta.note : ""}`, { italic: true });
@@ -864,7 +864,7 @@ ${hstyle("Title", "Title", 40, null)}${hstyle("Heading1", "heading 1", 30, 0)}${
     const rows = cardRowsFull(card, o.lessons);
     const base = o.baseline ? new Map(cardRowsFull(o.baseline, o.lessons).map(r => [r.id, JSON.stringify([norm(r.text), r.who || "", r.kind || ""])])) : null;
     const differs = r => base && base.get(r.id) !== JSON.stringify([norm(r.text), r.who || "", r.kind || ""]);
-    let body = para(o.title || "IMSOARING SPL Training App — SPL Record Card (club master)", { style: "Title" });
+    let body = para(o.title || "IMSOARING SPLTrack — SPL Record Card (club master)", { style: "Title" });
     body += para(`Version ${o.version || "?"}${o.date ? " · exported " + o.date : ""}.${o.subtitle ? " " + o.subtitle : ""}`, { italic: true });
     body += para("How to edit this document", { style: "Heading2" });
     [
