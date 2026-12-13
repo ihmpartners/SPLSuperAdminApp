@@ -6,7 +6,7 @@ BGA editions read in the browser), the record card, clubs, BGA courses and peopl
 first solo notifications, AI tasks, privacy and consent, moderation of the
 anonymous reviews of instructors and coaches, and housekeeping.
 
-It is one static page served by its own Cloudflare Worker. It holds no data
+It is one page served by its own small Cloudflare Worker (`worker.js`). It holds no data
 and no secrets: it talks to the club server with the `SUPER_ADMIN_KEY` typed
 in at sign-in, kept for that browser tab only.
 
@@ -26,6 +26,26 @@ npm install
 node build.mjs            # writes public/index.html
 npx wrangler deploy       # prints the console's address
 ```
+
+## Cloudflare Access
+
+Super-admin access should sit behind Cloudflare Access, so each super admin
+signs in with their own account and a second factor:
+
+1. Set `CLUB_SERVER` in `wrangler.toml` to the club server's address and
+   deploy. The console's Worker then passes the console's calls on (only
+   `/superadmin/*`, `/app` and `/v1/privacy`, with just the key, the Access
+   token and the body), so the browser talks only to the console's address,
+   and the sign-in screen no longer asks for the server address.
+2. Put the console's address behind a Cloudflare Access application allowing
+   only the super admins, with two-factor sign-in.
+3. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` on the club server, as its
+   README describes. It then refuses super-admin calls without a valid
+   Access token, and the audit log names who did what.
+
+The console's two libraries (JSZip and PDF.js) are bundled into `public/vendor/`
+by `build.mjs`, not loaded from a public CDN, because this page holds the
+super-admin key.
 
 ## Tests
 

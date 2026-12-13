@@ -1,9 +1,17 @@
-# The IMSOARING super-admin app: one static page, served by its own Worker.
-# It holds no data and no secrets of its own — it talks to the club server
-# (spl-records) with the SUPER_ADMIN_KEY typed in at sign-in.
+# The IMSOARING super-admin console: the console page plus a small Worker
+# (worker.js) that passes its calls to the club server. It holds no data and
+# no secrets of its own: the SUPER_ADMIN_KEY is typed in at sign-in.
 #   node build.mjs && npx wrangler deploy
+# Then put the console's address behind Cloudflare Access (see README).
 name = "imsoaring-superadmin"
+main = "worker.js"
 compatibility_date = "2026-01-01"
 
 [assets]
 directory = "./public"
+binding = "ASSETS"
+
+[vars]
+# The club server's address. Set it to send the console's calls through this
+# Worker (needed for Cloudflare Access); leave empty to call it directly.
+CLUB_SERVER = ""

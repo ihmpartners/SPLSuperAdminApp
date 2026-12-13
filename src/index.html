@@ -89,8 +89,9 @@ ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
 .three b{display:block;font:600 .6rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:3px}
 @media (max-width:720px){ .three{grid-template-columns:1fr} main{padding:16px 14px 60px} }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Bundled by build.mjs, not loaded from a public CDN: this page holds the super-admin key. -->
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
 </head>
 <body>
 <header class="top">
@@ -131,7 +132,11 @@ function toast(m){ document.querySelectorAll(".toast").forEach(t => t.remove());
 /* --------------------------------------------------------------- session
    The server address is remembered on this computer; the super admin key
    only for this browser tab, so closing the tab signs out. */
-const A = { server: "", key: "" };
+const A = { server: "", key: "", proxy: false, pub: "" };
+/* The club server's public address, for links people open (the student
+   page, the privacy notice); the same as A.server unless calls go through
+   the console's own Worker. */
+const pubServer = () => (A.pub || A.server).replace(/\/+$/, "");
 try { A.server = localStorage.getItem("imsoaring-sa-server") || ""; A.key = sessionStorage.getItem("imsoaring-sa-key") || ""; } catch(e){}
 
 async function api(path, o = {}){
@@ -152,12 +157,14 @@ function signInView(err){
     <h2>Sign in</h2>
     <p class="sub">The super admin key is the <span class="mono">SUPER_ADMIN_KEY</span> secret set on the club server.
     It's kept for this browser tab only.</p>
-    <label class="l">Server address</label><input type="text" id="srv" placeholder="https://spl-records.yourname.workers.dev" value="${esc(A.server)}">
+    ${A.proxy ? `<p class="small muted">Club server: <span class="mono">${esc(A.pub)}</span>, reached through this console's own address.</p>`
+      : `<label class="l">Server address</label><input type="text" id="srv" placeholder="https://spl-records.yourname.workers.dev" value="${esc(A.server)}">`}
     <label class="l">Super admin key</label><input type="password" id="sak">
     ${err ? `<p class="err">${esc(err)}</p>` : ""}
     <p style="margin-top:14px"><button class="b" id="go">Sign in</button></p></div>`;
   $("#go").onclick = async () => {
-    A.server = $("#srv").value.trim().replace(/\/+$/, ""); A.key = $("#sak").value.trim();
+    if(!A.proxy) A.server = $("#srv").value.trim().replace(/\/+$/, "");
+    A.key = $("#sak").value.trim();
     if(!/^https?:\/\//.test(A.server)) return signInView("The server address must start with https://");
     try { await api("/superadmin/manual"); }
     catch(e){ return signInView(/bad admin key/.test(e.message) ? "That key wasn't accepted." : "Couldn't reach the server: " + e.message); }
@@ -223,7 +230,7 @@ async function refreshBadge(){
   } catch(e){}
 }
 async function start(){
-  $("#tabs").hidden = false; $("#signout").hidden = false; $("#who").textContent = A.server.replace(/^https?:\/\//, "");
+  $("#tabs").hidden = false; $("#signout").hidden = false; $("#who").textContent = pubServer().replace(/^https?:\/\//, "");
   view.innerHTML = `<p class="muted">Loading…</p>`;
   await loadMaster();
   refreshBadge();
@@ -831,7 +838,7 @@ async function studentsView(){
       if(!confirm("Issue a new access code? Any earlier code for this student stops working.")) return;
       const d = await api(`/superadmin/students/${b.dataset.acc}/access`, { method: "POST" });
       out.innerHTML = `<div class="tok"><b>Code for ${esc(d.name)}</b><code>${esc(d.token)}</code>Send this with the link
-        <span class="mono">${esc(A.server)}/student</span>. It won't be shown again.</div>`;
+        <span class="mono">${esc(pubServer())}/student</span>. It won't be shown again.</div>`;
     });
     $("#sres").querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => {
       if(!confirm("Revoke this student's access code?")) return;
@@ -890,7 +897,7 @@ async function privacyView(){
       <textarea id="ptext" rows="16" style="font:13px/1.5 var(--mono)">${esc(p.current.text)}</textarea>
       <p class="small muted">Lines starting <span class="mono">## </span> are headings, <span class="mono">- </span> bullets; a blank line starts a new paragraph.</p>
       <div class="row"><button class="b" id="ppub">Publish as version ${p.current.version + 1}</button>
-        <a class="b g sm" href="${esc(A.server.replace(/\/+$/, ""))}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
+        <a class="b g sm" href="${esc(pubServer())}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
     </div>
     <h2>Students' consent</h2>
     <p class="sub">${counts.active} of ${counts.all} signed up · ${counts.minors} under 18 · ${counts.waiting} waiting for a guardian.
@@ -1151,8 +1158,17 @@ async function houseView(){
 
 /* ---------------------------------------------------------------- go */
 if(typeof pdfjsLib !== "undefined")
-  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-if(A.server && A.key) start().catch(() => signInView()); else signInView();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+/* Behind the console's own Worker (and Cloudflare Access), calls go to this
+   address and the Worker passes them on; otherwise straight to the club
+   server, as typed in at sign-in. */
+(async () => {
+  try {
+    const c = await (await fetch("console-config.json", { cache: "no-store" })).json();
+    if(c && c.proxy){ A.proxy = true; A.server = location.origin; A.pub = c.server || ""; }
+  } catch(e){}
+  if(A.server && A.key) start().catch(() => signInView()); else signInView();
+})();
 </script>
 </body>
 </html>
