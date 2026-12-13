@@ -27,6 +27,15 @@ node build.mjs            # writes public/index.html
 npx wrangler deploy       # prints the console's address
 ```
 
+## A club's join QR code and poster
+
+*Clubs & people → Join QR code & students* (or *Join QR code & requests* for a
+course) shows the club's join QR code and **Print a poster**, so a new club
+can put its poster up before any of its instructors has the app. The club
+server draws both. For a phone's own camera to open the app from the poster,
+upload the app under *App version* or set `APP_URL` in the club server's
+`wrangler.toml`; otherwise the QR works only when scanned from inside the app.
+
 ## Cloudflare Access
 
 Super-admin access should sit behind Cloudflare Access, so each super admin

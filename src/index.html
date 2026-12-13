@@ -636,7 +636,14 @@ async function joinsPanel(id, c){
   $("#out").innerHTML = `<div class="panel accent"><div class="row"><b>${esc(c.name)}</b><span class="spacer"></span>
       <span class="mono">Join code ${esc(code.code || "")}</span><button class="b g sm" id="jrot">Change it</button>
       <button class="b g sm" id="jclose">Close</button></div>
-    <p class="small muted">Instructors and coaches show this as a QR code from the app; changing it stops old QR codes and posters working.</p>
+    ${code.join_svg ? `<div class="row" style="align-items:flex-start;gap:16px;margin:10px 0">
+      <div style="width:200px;flex:0 0 auto;background:#fff;border:1px solid var(--rule);border-radius:3px">${code.join_svg}</div>
+      <div class="small"><p style="margin:0 0 8px">Print the poster for ${course ? "the course" : "the club"}, or show this on screen.
+        Instructors and coaches can also show it from the app.</p>
+        ${code.app_url ? "" : `<p class="muted" style="margin:0 0 8px">Works when scanned from inside the app. For a phone's own camera to open the app
+          as well, upload the app under App version, or set APP_URL on the club server.</p>`}
+        <button class="b sm" id="jposter">Print a poster</button></div></div>` : ""}
+    <p class="small muted">Changing the join code stops old QR codes and posters working.</p>
     <h3>Asking to join</h3>${reqs.requests.length ? `<table class="t">${reqs.requests.map(r => `<tr data-jr="${r.id}"><td>${esc(r.name)}<br><span class="mono">${esc(r.caa_ref)}</span>
       <td class="small">${course ? (r.role === "coach" ? "Coach" : esc(AIM[r.candidate_for] || "Candidate"))
         : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]].map(([k, l]) => `<label style="margin-right:6px"><input type="checkbox" data-jt="${k}"> ${l}</label>`).join("") +
@@ -649,6 +656,13 @@ async function joinsPanel(id, c){
   try { $("#out").scrollIntoView({ block: "nearest" }); } catch(e){}
   const again = () => joinsPanel(id, c);
   $("#jclose").onclick = () => { $("#out").innerHTML = ""; };
+  const jp = $("#jposter");
+  if(jp) jp.onclick = () => {
+    const w = window.open("", "_blank");
+    if(!w) return toast("Allow pop-ups to print the poster");
+    w.document.write(code.poster_html); w.document.close();
+    setTimeout(() => { try { w.focus(); w.print(); } catch(e){} }, 300);
+  };
   $("#jrot").onclick = async () => { if(!confirm("Change the join code? Old QR codes and posters stop working.")) return;
     try { await api(base + "/join-code", { method: "POST" }); toast("Join code changed"); again(); } catch(e){ toast(e.message); } };
   $("#out").querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => {
@@ -676,7 +690,7 @@ async function peopleView(){
     <table class="t" style="margin-top:10px"><tr><th>Club<th>Instructors<th>Created<th></tr>
       ${clubs.clubs.filter(c => c.kind !== "course").map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
         <td>${c.instructors}<td>${fmtDate(c.created_at)}
-        <td><button class="b g sm" data-joins="${c.id}">Join code &amp; students</button>
+        <td><button class="b g sm" data-joins="${c.id}">Join QR code &amp; students</button>
             <button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
             <button class="b g sm" data-club="${c.id}|${c.active ? "deactivate" : "reactivate"}">${c.active ? "Deactivate" : "Reactivate"}</button></tr>`).join("")}
     </table>
@@ -700,7 +714,7 @@ async function peopleView(){
         <div class="row"><b>${esc(c.name)}</b>${closed ? `<span class="pill">Finished</span>` : `<span class="pill ok">Open</span>`}
           <span class="spacer"></span><span class="small muted">${esc(c.venue || "")} · ${esc(c.starts_on || "")} to ${esc(c.ends_on || "")}</span>
           <button class="b g sm" data-kedit="${c.id}">Change dates</button>
-          <button class="b g sm" data-joins="${c.id}">Join code &amp; requests</button></div>
+          <button class="b g sm" data-joins="${c.id}">Join QR code &amp; requests</button></div>
         <table class="t" style="margin-top:8px"><tr><th>Name<th>CAA ref<th>Role<th>Last sync<th></tr>
           ${people.map(i => `<tr><td class="${i.active ? "" : "off"}">${esc(i.name)}<td>${esc(i.caa_ref)}
             <td class="small">${i.cap_coach ? "Coach" : ""}${i.cap_coach && i.cap_candidate ? " · " : ""}${i.cap_candidate ? esc(AIM[i.candidate_for] || "Candidate") : ""}

@@ -282,6 +282,11 @@ await waitFor(() => d.querySelector(`[data-joins="${vale}"]`), "the club's join 
 d.querySelector(`[data-joins="${vale}"]`).click();
 await waitFor(() => /Jo Joiner/.test(text()), "the join panel");
 ok("the console shows a club's join code, who's asking and who joined", text().includes(vcode) && /Ned Newinstructor/.test(text()) && /Jo Joiner/.test(text()), text().slice(text().indexOf("Join code") - 50, text().indexOf("Join code") + 400));
+ok("with the club's join QR code, to show or print before anyone has the app", /<svg/.test(d.querySelector("#out").innerHTML) && !!d.querySelector("#jposter"));
+{ let printed = null; const was = w.open;
+  w.open = () => ({ document: { write(h){ printed = h; }, close(){} }, focus(){}, print(){} });
+  d.querySelector("#jposter").click(); w.open = was;
+  ok("Print a poster opens the club's poster", /Vale Gliding Club/.test(printed || "") && /Code /.test(printed || "")); }
 ok("and the access requests list says which club they asked for", /Asked to join Vale Gliding Club/.test(text()));
 d.querySelector('[data-jr] [data-jt="fi"]').checked = true;
 d.querySelector('[data-jr] [data-ja="approve"]').click();
