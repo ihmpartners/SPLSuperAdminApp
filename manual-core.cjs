@@ -7,7 +7,7 @@
  * an ordered list of {id, type, role, text} — exactly the rows of the Word
  * tables. Word export, Word import, comparing two versions and merging a new
  * BGA edition all work on rows, and rows convert back into the nested
- * sections/blocks/points shape the phone app reads.
+ * sections/blocks/points shape the mobile device app reads.
  */
 const ManualCore = (() => {
   "use strict";
@@ -299,7 +299,7 @@ const ManualCore = (() => {
   }
 
   /** A one-line-per-lesson summary of what a change list touches, for the
-   *  release note phones see. */
+   *  release note mobile devices see. */
   function summarise(changes, labels) {
     const per = new Map();
     for (const c of changes) {
@@ -367,7 +367,7 @@ const ManualCore = (() => {
       : norm(r.text) + "\u0000" + r.type);
 
     let body = "";
-    body += para("IMSOARING SPL Training App — Instructor Manual (club master)", { style: "Title" });
+    body += para("IMSOARING SPLTrack — Instructor Manual (club master)", { style: "Title" });
     body += para(`Version ${o.version || "?"}${o.date ? " · exported " + o.date : ""}. ` +
                  `${content.meta && content.meta.manual ? content.meta.manual + ". " : ""}` +
                  `${content.meta && content.meta.note ? content.meta.note : ""}`, { italic: true });
@@ -627,7 +627,7 @@ ${hstyle("Title", "Title", 40, null)}${hstyle("Heading1", "heading 1", 30, 0)}${
   }
 
   /* ------------------------------------------------------- folding edits */
-  /** Bake signed-off phone edits into content. `edits` are server rows
+  /** Bake signed-off mobile device edits into content. `edits` are server rows
    *  {id, text, bullet, deleted}; `hidden` are card_hidden rows. Returns the
    *  new content and the ids that matched nothing (so they can be shown). */
   function foldEdits(content, edits, hidden) {
@@ -864,7 +864,7 @@ ${hstyle("Title", "Title", 40, null)}${hstyle("Heading1", "heading 1", 30, 0)}${
     const rows = cardRowsFull(card, o.lessons);
     const base = o.baseline ? new Map(cardRowsFull(o.baseline, o.lessons).map(r => [r.id, JSON.stringify([norm(r.text), r.who || "", r.kind || ""])])) : null;
     const differs = r => base && base.get(r.id) !== JSON.stringify([norm(r.text), r.who || "", r.kind || ""]);
-    let body = para(o.title || "IMSOARING SPL Training App — SPL Record Card (club master)", { style: "Title" });
+    let body = para(o.title || "IMSOARING SPLTrack — SPL Record Card (club master)", { style: "Title" });
     body += para(`Version ${o.version || "?"}${o.date ? " · exported " + o.date : ""}.${o.subtitle ? " " + o.subtitle : ""}`, { italic: true });
     body += para("How to edit this document", { style: "Heading2" });
     [

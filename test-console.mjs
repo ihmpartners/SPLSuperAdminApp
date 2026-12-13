@@ -219,6 +219,8 @@ ok("approved and sent to the BGA as an SPL-TDIF file",
 tab("privacy");
 await waitFor(() => d.getElementById("ppub"), "privacy screen");
 ok("the built-in draft notice is shown until one is published", /built-in draft is showing/.test(text()) && /Draft privacy notice/.test(d.getElementById("ptext").value));
+ok("the Privacy tab shows what tonight's retention run will do, and each club's choice", /Tonight:/.test(text()) &&
+   /training records anonymised/.test(text()) && !!d.querySelector("[data-rtx]") && !!d.getElementById("rtrun"));
 ok("students are listed as not signed up yet, with filming off", /Tess Trainee/.test(text()) && /Not signed up/.test(text()));
 d.getElementById("ptext").value = "## Privacy notice\nIMSOARING looks after your training record for your club.\n\n## Your rights\n- See it\n- Correct it";
 d.getElementById("ppub").click();
@@ -246,6 +248,49 @@ ok("the answer shows the real name on the super admin's screen", text().includes
 d.getElementById("ainames").checked = false; d.getElementById("ainames").dispatchEvent(new w.Event("change"));
 ok("and can be shown with S-numbers instead", /S\d{4} is close to first solo/.test(text()));
 delete env.ANTHROPIC_API_KEY;
+
+/* BGA courses */
+tab("people");
+await waitFor(() => d.getElementById("kadd"), "the courses section");
+d.getElementById("kn").value = "BGA FI course"; d.getElementById("kv").value = "Husbands Bosworth";
+d.getElementById("ks").value = "2026-03-02"; d.getElementById("ke").value = "2026-03-08";
+d.getElementById("kadd").click();
+await waitFor(() => d.querySelector("[data-course]"), "the new course");
+ok("the super admin creates a BGA course with its venue and dates", /BGA FI course/.test(text()) && /2026-03-02 to 2026-03-08/.test(text()));
+const kbox = () => d.querySelector("[data-course]");
+kbox().querySelector("[data-kref]").value = "4000001"; kbox().querySelector("[data-kname]").value = "Cath Coach";
+kbox().querySelector("[data-kissue]").click();
+await waitFor(() => /Their sign-in for this course/.test(text()), "a coach's sign-in");
+kbox().querySelector("[data-kref]").value = "4000002"; kbox().querySelector("[data-kname]").value = "Phil Candidate";
+kbox().querySelector("[data-krole]").value = "cand:fi";
+kbox().querySelector("[data-kissue]").click();
+await waitFor(() => /Phil Candidate/.test(kbox().textContent), "a candidate's sign-in");
+ok("and issues its coach's and candidates' sign-ins", /Cath Coach/.test(kbox().textContent) && /FI candidate/.test(kbox().textContent));
+const courseRow = db.prepare("SELECT * FROM clubs WHERE kind = 'course'").get();
+ok("stored as a course with no admin key", courseRow && courseRow.starts_on === "2026-03-02" && !courseRow.admin_key_plain);
+const phil = db.prepare("SELECT * FROM instructors WHERE caa_ref = '4000002'").get();
+ok("the candidate is a candidate for the FI rating, nothing more", phil.cap_candidate === 1 && phil.candidate_for === "fi" && !phil.cap_fi && !phil.cap_bi);
+
+/* joining by QR code */
+const vale = db.prepare("SELECT id FROM clubs WHERE name = 'Vale Gliding Club'").get().id;
+const vcode = (await (await call(`/superadmin/clubs/${vale}/join-code`, { headers: sa })).json()).code;
+await call(`/v1/join/${vcode}/student`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Jo Joiner" }) });
+await call(`/v1/join/${vcode}/request`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Ned Newinstructor", caa_ref: "3000099",
+  privacy_version: (await (await call("/v1/privacy")).json()).version }) });
+tab("people");
+await waitFor(() => d.querySelector(`[data-joins="${vale}"]`), "the club's join button");
+d.querySelector(`[data-joins="${vale}"]`).click();
+await waitFor(() => /Jo Joiner/.test(text()), "the join panel");
+ok("the console shows a club's join code, who's asking and who joined", text().includes(vcode) && /Ned Newinstructor/.test(text()) && /Jo Joiner/.test(text()), text().slice(text().indexOf("Join code") - 50, text().indexOf("Join code") + 400));
+ok("and the access requests list says which club they asked for", /Asked to join Vale Gliding Club/.test(text()));
+d.querySelector('[data-jr] [data-jt="fi"]').checked = true;
+d.querySelector('[data-jr] [data-ja="approve"]').click();
+await waitFor(() => db.prepare("SELECT 1 FROM instructors WHERE caa_ref = '3000099' AND cap_fi = 1").get(), "the approval");
+ok("the super admin can approve a join request", true);
+await waitFor(() => d.querySelector("[data-dr]"), "the deregister button");
+d.querySelector("[data-dr]").click();
+await waitFor(() => db.prepare("SELECT active FROM club_students").get().active === 0, "deregistering");
+ok("and deregister a student", true);
 
 /* review moderation */
 const annPerson = (await (await call("/v1/auth", { method: "POST", headers: auth(tAnn) })).json()).person.id;

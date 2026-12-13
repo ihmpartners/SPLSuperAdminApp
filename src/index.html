@@ -89,18 +89,19 @@ ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
 .three b{display:block;font:600 .6rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2);margin-bottom:3px}
 @media (max-width:720px){ .three{grid-template-columns:1fr} main{padding:16px 14px 60px} }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Bundled by build.mjs, not loaded from a public CDN: this page holds the super-admin key. -->
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf.min.js"></script>
 </head>
 <body>
 <header class="top">
-  <h1>IMSOARING SPL Training App <small>Super admin</small></h1>
+  <h1>IMSOARING SPLTrack <small>Super admin</small></h1>
   <span class="who" id="who"></span>
   <button class="b g sm" id="signout" hidden style="color:#fff;border-color:rgba(255,255,255,.4)">Sign out</button>
 </header>
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="manual">Manual</button>
-  <button data-tab="edits">Phone edits<span class="badge" id="editbadge" hidden></span></button>
+  <button data-tab="edits">Mobile device edits<span class="badge" id="editbadge" hidden></span></button>
   <button data-tab="bga">New BGA edition</button>
   <button data-tab="people">Clubs &amp; people</button>
   <button data-tab="students">Students</button>
@@ -123,7 +124,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&":"&amp
 const fmtDate = t => t ? new Date(t).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "";
 const fmtTime = t => t ? new Date(t).toLocaleString("en-GB", { day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) : "";
 const TAG = { minor:"Minor edits", manual:"New instructors manual" };
-const SOURCE = { initial:"First master", word:"Word import", edits:"Phone edits", "bga-pdf":"BGA edition" };
+const SOURCE = { initial:"First master", word:"Word import", edits:"Mobile device edits", "bga-pdf":"BGA edition" };
 function toast(m){ document.querySelectorAll(".toast").forEach(t => t.remove());
   const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t);
   setTimeout(() => t.remove(), 3200); }
@@ -131,7 +132,11 @@ function toast(m){ document.querySelectorAll(".toast").forEach(t => t.remove());
 /* --------------------------------------------------------------- session
    The server address is remembered on this computer; the super admin key
    only for this browser tab, so closing the tab signs out. */
-const A = { server: "", key: "" };
+const A = { server: "", key: "", proxy: false, pub: "" };
+/* The club server's public address, for links people open (the student
+   page, the privacy notice); the same as A.server unless calls go through
+   the console's own Worker. */
+const pubServer = () => (A.pub || A.server).replace(/\/+$/, "");
 try { A.server = localStorage.getItem("imsoaring-sa-server") || ""; A.key = sessionStorage.getItem("imsoaring-sa-key") || ""; } catch(e){}
 
 async function api(path, o = {}){
@@ -146,18 +151,28 @@ async function api(path, o = {}){
   return d;
 }
 
+/* Saving a file the server sends (an export of one person's data). */
+async function downloadFrom(path){
+  const res = await api(path, { raw: true });
+  const name = ((res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "export.json";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(await res.blob()); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast("Downloaded " + name);
+}
 function signInView(err){
   $("#tabs").hidden = true; $("#signout").hidden = true; $("#who").textContent = "";
   view.innerHTML = `<div class="panel accent" style="max-width:520px;margin:30px auto">
     <h2>Sign in</h2>
     <p class="sub">The super admin key is the <span class="mono">SUPER_ADMIN_KEY</span> secret set on the club server.
     It's kept for this browser tab only.</p>
-    <label class="l">Server address</label><input type="text" id="srv" placeholder="https://spl-records.yourname.workers.dev" value="${esc(A.server)}">
+    ${A.proxy ? `<p class="small muted">Club server: <span class="mono">${esc(A.pub)}</span>, reached through this console's own address.</p>`
+      : `<label class="l">Server address</label><input type="text" id="srv" placeholder="https://spl-records.yourname.workers.dev" value="${esc(A.server)}">`}
     <label class="l">Super admin key</label><input type="password" id="sak">
     ${err ? `<p class="err">${esc(err)}</p>` : ""}
     <p style="margin-top:14px"><button class="b" id="go">Sign in</button></p></div>`;
   $("#go").onclick = async () => {
-    A.server = $("#srv").value.trim().replace(/\/+$/, ""); A.key = $("#sak").value.trim();
+    if(!A.proxy) A.server = $("#srv").value.trim().replace(/\/+$/, "");
+    A.key = $("#sak").value.trim();
     if(!/^https?:\/\//.test(A.server)) return signInView("The server address must start with https://");
     try { await api("/superadmin/manual"); }
     catch(e){ return signInView(/bad admin key/.test(e.message) ? "That key wasn't accepted." : "Couldn't reach the server: " + e.message); }
@@ -194,7 +209,7 @@ async function downloadWord(content, version){
 async function publish(body){
   const d = await api("/superadmin/manual/publish", { body: { base_version: M.version, ...body } });
   await loadMaster();
-  toast(`Published version ${d.version} — phones will show “${TAG[d.tag]}”`);
+  toast(`Published version ${d.version} — mobile devices will show “${TAG[d.tag]}”`);
   return d;
 }
 
@@ -223,7 +238,7 @@ async function refreshBadge(){
   } catch(e){}
 }
 async function start(){
-  $("#tabs").hidden = false; $("#signout").hidden = false; $("#who").textContent = A.server.replace(/^https?:\/\//, "");
+  $("#tabs").hidden = false; $("#signout").hidden = false; $("#who").textContent = pubServer().replace(/^https?:\/\//, "");
   view.innerHTML = `<p class="muted">Loading…</p>`;
   await loadMaster();
   refreshBadge();
@@ -241,7 +256,7 @@ async function manualView(){
   const cur = M.index.current, bga = M.index.bga;
   view.innerHTML = `
     <h2>Instructor manual</h2>
-    <p class="sub">The club master: the manual text and SPL record card every phone shows. Export it to Word to edit it,
+    <p class="sub">The club master: the manual text and SPL record card every mobile device shows. Export it to Word to edit it,
     then import the edited file to review and publish the changes.</p>
     <div class="panel accent">
       <div class="row"><div><b style="font-size:1.1rem">Version ${cur.version}</b>
@@ -274,7 +289,7 @@ async function manualView(){
 async function firstMasterView(){
   view.innerHTML = `<h2>Create the club master</h2>
     <p class="sub">There's no master manual yet. The first one is taken from the app currently published on the
-    server (the manual as extracted from the BGA PDF), with every phone correction and card change that's already
+    server (the manual as extracted from the BGA PDF), with every correction and card change made on mobile devices that's already
     signed off folded in. That PDF text is also kept as the BGA baseline, so the next BGA edition can be compared
     against it.</p>
     <div class="panel accent" id="fm"><p class="muted">Reading the published app…</p></div>`;
@@ -298,7 +313,7 @@ async function firstMasterView(){
     ${folded.unmatched.length ? `<br><span class="pill warn">${folded.unmatched.length} no longer match anything and will stay as they are</span>` : ""}</p>
     <label class="l">Label for the BGA edition this is based on</label>
     <input type="text" id="bgalabel" value="${esc(base.meta && base.meta.manual || "BGA Instructor Manual")}">
-    <label class="l">Release note phones will see</label>
+    <label class="l">Release note mobile devices will see</label>
     <textarea id="fmnote">The club master manual is now managed centrally. Signed-off corrections are included.</textarea>
     <p style="margin-top:12px"><button class="b" id="fmgo">Publish version 1</button></p>`;
   $("#fmgo").onclick = async () => {
@@ -306,7 +321,7 @@ async function firstMasterView(){
     try {
       const unmatched = new Set(folded.unmatched);
       await publish({ source: "initial", content: folded.content, note: $("#fmnote").value.trim(),
-        changes: [{ where: "Folded phone corrections", n: ed.pending.length + ch.pending.length - unmatched.size }],
+        changes: [{ where: "Folded mobile device corrections", n: ed.pending.length + ch.pending.length - unmatched.size }],
         bga: { label: $("#bgalabel").value.trim(), content: base },
         fold: { edits: ed.pending.map(e => e.id).filter(id => !unmatched.has(id)),
                 card_hidden: ch.pending.map(h => h.id).filter(id => !unmatched.has(id)) } });
@@ -400,7 +415,7 @@ function reviewScreen(o){
         }).join("")}`).join("")}`
       : `<div class="panel ok">No changes — this file matches the current master.</div>`}
     ${o.changes.length ? `<div class="panel" style="margin-top:18px">
-      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <label class="l" style="margin-top:0">Release note mobile devices will see</label>
       <textarea id="rvnote">${esc(o.note || "")}</textarea>
       <p class="small muted">Tag: <b>${esc(o.tagLabel || TAG.minor)}</b> — set automatically.</p>
       <button class="b" id="rvpub">Publish version ${M.version + 1}</button></div>` : ""}`;
@@ -443,8 +458,8 @@ async function editsView(){
     api("/superadmin/edits?status=approved"), api("/superadmin/card-hidden?status=approved")]);
   const where = id => { const r = look.get(id); return r ? (r.sid ? M.labels[r.sid] : "Record card") : (id.includes(".") ? M.labels[id.split(".")[0]] || id : "Record card"); };
   view.innerHTML = `
-    <h2>Phone edits</h2>
-    <p class="sub">Corrections any instructor proposes from the app. <b>Sign off</b> to make one live on every phone
+    <h2>Mobile device edits</h2>
+    <p class="sub">Corrections any instructor proposes from the app. <b>Sign off</b> to make one live on every mobile device
     straight away (you can adjust the wording first); signed-off edits are then folded into the next master version,
     which is what puts them into the Word document.</p>
     <h3>Waiting for review (${pe.pending.length + ph.pending.length})</h3>
@@ -471,7 +486,7 @@ async function editsView(){
       const eb = div.querySelector(".eb");
       await api(`/superadmin/edits/${encodeURIComponent(e.id)}/approve`, { body: { text: div.querySelector(".et").value,
         bullet: eb ? (eb.checked ? 1 : 0) : undefined } });
-      toast("Signed off — live on every phone"); refreshBadge(); render();
+      toast("Signed off — live on every mobile device"); refreshBadge(); render();
     };
     div.querySelector(".no").onclick = async () => { await api(`/superadmin/edits/${encodeURIComponent(e.id)}/reject`, { method: "POST" }); refreshBadge(); render(); };
     pend.appendChild(div);
@@ -503,7 +518,7 @@ async function editsView(){
         ${unmatched.has(i.id) ? `<div class="small" style="color:var(--amber)">No longer matches anything in the master —
           <button class="b g sm danger" data-rej="${esc(i.table)}|${esc(i.id)}">Reject it</button></div>` : ""}</div></label>`).join("")}
     <div class="panel" style="margin-top:14px">
-      <label class="l" style="margin-top:0">Release note phones will see</label>
+      <label class="l" style="margin-top:0">Release note mobile devices will see</label>
       <textarea id="foldnote">${items.length - unmatched.size} signed-off correction(s) from instructors.</textarea>
       <p class="small muted">Tag: <b>${TAG.minor}</b> — set automatically.</p>
       <button class="b" id="foldgo">Fold into version ${M.version + 1}</button></div>`;
@@ -609,9 +624,49 @@ function bgaReview(result, label){
 }
 
 /* ======================================================= CLUBS & PEOPLE */
+const AIM = { bi: "BI candidate", fi: "FI candidate", revalidation: "9-year review", coach: "Coach in training" };
+/* A club's or course's join code (what its QR code carries), people asking
+   to join it, and the students who joined it by QR code. The club's CFI
+   approves instructors at /admin and coaches approve on a course; you can
+   too, here. */
+async function joinsPanel(id, c){
+  const base = `/superadmin/clubs/${id}`;
+  const [code, reqs, stus] = await Promise.all([api(base + "/join-code"), api(base + "/join-requests"), api(base + "/students")]);
+  const course = c.kind === "course";
+  $("#out").innerHTML = `<div class="panel accent"><div class="row"><b>${esc(c.name)}</b><span class="spacer"></span>
+      <span class="mono">Join code ${esc(code.code || "")}</span><button class="b g sm" id="jrot">Change it</button>
+      <button class="b g sm" id="jclose">Close</button></div>
+    <p class="small muted">Instructors and coaches show this as a QR code from the app; changing it stops old QR codes and posters working.</p>
+    <h3>Asking to join</h3>${reqs.requests.length ? `<table class="t">${reqs.requests.map(r => `<tr data-jr="${r.id}"><td>${esc(r.name)}<br><span class="mono">${esc(r.caa_ref)}</span>
+      <td class="small">${course ? (r.role === "coach" ? "Coach" : esc(AIM[r.candidate_for] || "Candidate"))
+        : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]].map(([k, l]) => `<label style="margin-right:6px"><input type="checkbox" data-jt="${k}"> ${l}</label>`).join("") +
+          `<select data-jaim style="width:auto">${Object.entries(AIM).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>`}
+      <td><button class="b sm" data-ja="approve">Approve</button> <button class="b g sm danger" data-ja="decline">Decline</button></tr>`).join("")}</table>`
+      : `<p class="muted small">No one waiting.</p>`}
+    ${course ? "" : `<h3>Students who joined</h3>${stus.students.length ? `<table class="t">${stus.students.map(x => `<tr><td>${esc(x.name)}
+      <td class="small">joined ${fmtDate(x.joined_at)}<td class="small">${x.consent === "active" ? "Signed up" : x.consent === "awaiting_guardian" ? "Waiting for a guardian" : "Not signed up"}
+      <td><button class="b g sm danger" data-dr="${x.student_id}">Deregister</button></tr>`).join("")}</table>` : `<p class="muted small">None yet.</p>`}`}</div>`;
+  try { $("#out").scrollIntoView({ block: "nearest" }); } catch(e){}
+  const again = () => joinsPanel(id, c);
+  $("#jclose").onclick = () => { $("#out").innerHTML = ""; };
+  $("#jrot").onclick = async () => { if(!confirm("Change the join code? Old QR codes and posters stop working.")) return;
+    try { await api(base + "/join-code", { method: "POST" }); toast("Join code changed"); again(); } catch(e){ toast(e.message); } };
+  $("#out").querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => {
+    const row = b.closest("[data-jr]"), body = {};
+    row.querySelectorAll("[data-jt]").forEach(x => { body[x.dataset.jt] = x.checked; });
+    const aim = row.querySelector("[data-jaim]"); if(aim) body.candidate_for = aim.value;
+    try { await api(`${base}/join-requests/${row.dataset.jr}/${b.dataset.ja}`, { body }); toast(b.dataset.ja === "approve" ? "Approved — their mobile device collects its sign-in" : "Declined"); again(); }
+    catch(e){ toast(e.message); }
+  });
+  $("#out").querySelectorAll("[data-dr]").forEach(b => b.onclick = async () => {
+    if(!confirm("Deregister this student from the club? Their record is kept; their access code stops working unless they belong to another club.")) return;
+    try { await api(`${base}/students/${b.dataset.dr}/deregister`, { method: "POST" }); toast("Deregistered"); again(); } catch(e){ toast(e.message); }
+  });
+}
 async function peopleView(){
   const [clubs, ins, reqs] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
     api("/superadmin/access-requests?status=pending")]);
+  const courses = clubs.clubs.filter(c => c.kind === "course").sort((a, b) => String(b.starts_on).localeCompare(String(a.starts_on)));
   view.innerHTML = `
     <h2>Clubs</h2>
     <p class="sub">Each club's admin key is shown once when created or rotated — pass it to that club's CFI,
@@ -619,31 +674,79 @@ async function peopleView(){
     <div id="out"></div>
     <div class="row"><input type="text" id="cn" placeholder="New club name" style="max-width:340px"><button class="b" id="cadd">Create club</button></div>
     <table class="t" style="margin-top:10px"><tr><th>Club<th>Instructors<th>Created<th></tr>
-      ${clubs.clubs.map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
+      ${clubs.clubs.filter(c => c.kind !== "course").map(c => `<tr><td class="${c.active ? "" : "off"}">${esc(c.name)}${c.admin_key_plain ? `<div class="mono" style="color:var(--red)">${esc(c.admin_key_plain)}</div>` : ""}
         <td>${c.instructors}<td>${fmtDate(c.created_at)}
-        <td><button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
+        <td><button class="b g sm" data-joins="${c.id}">Join code &amp; students</button>
+            <button class="b g sm" data-club="${c.id}|rotate">Rotate key</button>
             <button class="b g sm" data-club="${c.id}|${c.active ? "deactivate" : "reactivate"}">${c.active ? "Deactivate" : "Reactivate"}</button></tr>`).join("")}
     </table>
+    <h2>BGA courses</h2>
+    <p class="sub">A BGA course is set up like a club, with a venue and dates. You issue its coaches' and candidates'
+    sign-ins here (a course has no admin key). Coaches on the course see its candidates and run their BI or FI course
+    records; a candidate's record follows them home, where a coach at their club carries it on. After the end date the
+    course's sign-ins read only.</p>
+    <div class="panel">
+      <div class="row"><input type="text" id="kn" placeholder="Course name, e.g. BGA FI course, March" style="flex:2 1 240px">
+        <input type="text" id="kv" placeholder="Venue" style="flex:1 1 160px"></div>
+      <div class="row" style="margin-top:8px"><label class="small">Starts <input type="date" id="ks"></label>
+        <label class="small">Ends <input type="date" id="ke"></label><span class="spacer"></span>
+        <button class="b" id="kadd">Create course</button></div>
+    </div>
+    <div id="kout"></div>
+    ${courses.length ? courses.map(c => {
+      const people = ins.instructors.filter(i => i.club_id === c.id);
+      const closed = c.ends_on && c.ends_on < new Date().toISOString().slice(0, 10);
+      return `<div class="panel ${closed ? "" : "accent"}" data-course="${c.id}">
+        <div class="row"><b>${esc(c.name)}</b>${closed ? `<span class="pill">Finished</span>` : `<span class="pill ok">Open</span>`}
+          <span class="spacer"></span><span class="small muted">${esc(c.venue || "")} · ${esc(c.starts_on || "")} to ${esc(c.ends_on || "")}</span>
+          <button class="b g sm" data-kedit="${c.id}">Change dates</button>
+          <button class="b g sm" data-joins="${c.id}">Join code &amp; requests</button></div>
+        <table class="t" style="margin-top:8px"><tr><th>Name<th>CAA ref<th>Role<th>Last sync<th></tr>
+          ${people.map(i => `<tr><td class="${i.active ? "" : "off"}">${esc(i.name)}<td>${esc(i.caa_ref)}
+            <td class="small">${i.cap_coach ? "Coach" : ""}${i.cap_coach && i.cap_candidate ? " · " : ""}${i.cap_candidate ? esc(AIM[i.candidate_for] || "Candidate") : ""}
+            <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}
+            <td><button class="b g sm" data-kins="${i.id}|rotate">New token</button>
+              <button class="b g sm" data-kins="${i.id}|${i.active ? "revoke" : "restore"}">${i.active ? "Revoke" : "Restore"}</button></tr>`).join("")
+            || `<tr><td colspan=5 class="muted">No one on this course yet.</td></tr>`}</table>
+        <div class="row" style="margin-top:10px"><input type="text" data-kref placeholder="CAA ref" style="flex:1 1 110px">
+          <input type="text" data-kname placeholder="Name" style="flex:2 1 160px">
+          <select data-krole style="flex:1 1 170px"><option value="coach">Coach</option>
+            ${Object.entries(AIM).map(([k, l]) => `<option value="cand:${k}">${esc(l)}</option>`).join("")}</select>
+          <button class="b sm" data-kissue="${c.id}">Issue sign-in</button></div>
+      </div>`; }).join("") : `<p class="muted">No courses yet.</p>`}
     <h2>Access requests</h2>
-    <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their phone collects the token itself.</p>
+    <p class="sub">Instructors who asked for a token from inside the app. Issuing creates their account; their mobile device collects the token itself.</p>
     ${reqs.requests.length ? `<table class="t"><tr><th>Name<th>CAA ref<th>Message<th>Assign to<th></tr>
       ${reqs.requests.map(r => `<tr><td>${esc(r.name)}<br><span class="muted small">${fmtDate(r.created_at)}</span><td>${esc(r.caa_ref)}<td class="small">${esc(r.message || "—")}
-        <td><select id="arc_${r.id}">${clubs.clubs.filter(c => c.active).map(c => `<option value="${c.id}" ${c.id === "club_unassociated" ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <td>${r.requested_club_name ? `<div class="small">Asked to join <b>${esc(r.requested_club_name)}</b>${r.requested_role && r.requested_role !== "instructor" ? ` as ${esc(r.requested_role === "candidate" ? (AIM[r.candidate_for] || "candidate") : "coach")}` : ""}</div>` : ""}
+          <select id="arc_${r.id}">${clubs.clubs.filter(c => c.active && c.kind !== "course").map(c => `<option value="${c.id}" ${(r.requested_club_id ? c.id === r.requested_club_id : c.id === "club_unassociated") ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <label class="small"><input type="checkbox" id="are_${r.id}"> editor</label>
         <td><button class="b sm" data-areq="${r.id}|issue">Issue</button> <button class="b g sm danger" data-areq="${r.id}|decline">Decline</button></tr>`).join("")}</table>`
       : `<p class="muted">No pending requests.</p>`}
     <h2>All instructors</h2>
-    <p class="sub">What each sign-in can do, per club: BI, FI and Coach, and whether the person is also a student.
+    <p class="sub">What each sign-in can do, per club or course: BI, FI, Coach and Candidate (being coached, and for what), and whether the person is also a student.
     A club's CFI can change these at <span class="mono">/admin</span> too. Rotating and revoking are handled there.</p>
     <div id="pout"></div>
-    <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync</tr>
+    <table class="t"><tr><th>Club<th>Name<th>CAA ref<th>Teaches as<th>Student<th>Last sync<th>Their data</tr>
       ${ins.instructors.map(i => `<tr><td>${esc(i.club_name)}<td class="${i.active ? "" : "off"}">${esc(i.name)} ${i.can_edit ? '<span class="pill ok">editor</span>' : ""}
         <td>${esc(i.caa_ref)}
-        <td class="small">${[["bi","BI"],["fi","FI"],["coach","Coach"]].map(([k, l]) =>
-          `<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" data-cap="${i.id}|${k}" ${i["cap_" + k] ? "checked" : ""}> ${l}</label>`).join("")}
+        <td class="small">${(i.club_kind === "course" ? [["coach","Coach"],["candidate","Candidate"]] : [["bi","BI"],["fi","FI"],["coach","Coach"],["candidate","Candidate"]]).map(([k, l]) =>
+          `<label style="white-space:nowrap;margin-right:6px"><input type="checkbox" data-cap="${i.id}|${k}" ${i["cap_" + k] ? "checked" : ""}> ${l}</label>`).join("")}${
+          i.cap_candidate ? `<select data-aim="${i.id}" style="width:auto">${Object.entries(AIM).map(([k, l]) => `<option value="${k}" ${i.candidate_for === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}
         <td class="small">${i.student_id ? `${esc(i.student_name || "linked")} <button class="b g sm" data-stu="${i.id}|unlink">Untick</button>`
           : `<button class="b g sm" data-stu="${i.id}|create">New record</button> <button class="b g sm" data-stu="${i.id}|link">Link existing</button>`}
-        <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}</tr>`).join("")}</table>`;
+        <td>${i.last_seen ? fmtDate(i.last_seen) : "never"}
+        <td>${/^REMOVED-/.test(i.caa_ref) ? `<span class="muted small">Erased</span>` : `<button class="b g sm" data-pexp="${i.id}">Export</button>
+          <button class="b g sm danger" data-perase="${i.id}">Erase</button>`}</tr>`).join("")}</table>`;
+  view.querySelectorAll("[data-pexp]").forEach(b => b.onclick = () => downloadFrom(`/superadmin/instructors/${b.dataset.pexp}/export`).catch(e => toast(e.message)));
+  view.querySelectorAll("[data-perase]").forEach(b => b.onclick = async () => {
+    const i = ins.instructors.find(x => x.id === b.dataset.perase);
+    const t = prompt(`Erase ${i.name}? Every sign-in they have is revoked, and their name, CAA reference, coaching notes, ` +
+      `course records and reviews of them are deleted. Their name stays on what they signed in students' records. Export first if they asked for a copy. Type ERASE to confirm.`);
+    if(t === null) return;
+    try { await api(`/superadmin/instructors/${i.id}/erase`, { body: { confirm: t.trim().toUpperCase() } }); toast("Erased"); peopleView(); }
+    catch(e){ toast(e.message); }
+  });
   const show = (title, key, note) => { $("#out").innerHTML = `<div class="tok"><b>${esc(title)}</b><code>${esc(key)}</code>${esc(note)}</div>`; };
   $("#cadd").onclick = async () => {
     try { const d = await api("/superadmin/clubs", { body: { name: $("#cn").value } });
@@ -657,10 +760,48 @@ async function peopleView(){
       await peopleView(); if(d.adminKey) show(d.name, d.adminKey, "The old key stopped working the moment this one was issued."); }
     catch(e){ toast(e.message); }
   });
+  const saveCaps = async id => {
+    const body = {};
+    view.querySelectorAll(`[data-cap^="${id}|"]`).forEach(x => { body[x.dataset.cap.split("|")[1]] = x.checked; });
+    const aim = view.querySelector(`[data-aim="${id}"]`); if(aim) body.candidate_for = aim.value;
+    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); if(body.candidate !== !!aim) peopleView(); }
+    catch(e){ toast(e.message); peopleView(); }
+  };
+  view.querySelectorAll("[data-aim]").forEach(c => c.onchange = () => saveCaps(c.dataset.aim));
+  $("#kadd").onclick = async () => {
+    try { const d = await api("/superadmin/clubs", { body: { kind: "course", name: $("#kn").value, venue: $("#kv").value,
+        starts_on: $("#ks").value, ends_on: $("#ke").value } });
+      await peopleView(); toast(`${d.name} created`); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-joins]").forEach(b => b.onclick = () => joinsPanel(b.dataset.joins, clubs.clubs.find(c => c.id === b.dataset.joins)));
+  view.querySelectorAll("[data-kedit]").forEach(b => b.onclick = async () => {
+    const c = courses.find(x => x.id === b.dataset.kedit);
+    const st = prompt("Start date (YYYY-MM-DD):", c.starts_on || ""); if(st === null) return;
+    const en = prompt("End date (YYYY-MM-DD):", c.ends_on || ""); if(en === null) return;
+    try { await api(`/superadmin/clubs/${c.id}/details`, { body: { starts_on: st.trim(), ends_on: en.trim() } }); toast("Dates saved"); peopleView(); }
+    catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-kissue]").forEach(b => b.onclick = async () => {
+    const box = b.closest("[data-course]"), role = box.querySelector("[data-krole]").value;
+    const body = { caa_ref: box.querySelector("[data-kref]").value, name: box.querySelector("[data-kname]").value };
+    if(role === "coach") body.coach = true; else { body.candidate = true; body.candidate_for = role.split(":")[1]; }
+    try { const d = await api(`/superadmin/clubs/${b.dataset.kissue}/instructors`, { body });
+      await peopleView(); $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their sign-in for this course: they add it on their mobile device under Settings → Add another club. It won't be shown again.</div>`; }
+    catch(e){ toast(e.message); }
+  });
+  view.querySelectorAll("[data-kins]").forEach(b => b.onclick = async () => {
+    const [id, a] = b.dataset.kins.split("|");
+    if(a === "revoke" && !confirm("Revoke this sign-in? It stops working straight away.")) return;
+    try { const d = await api(`/superadmin/instructors/${id}/${a}`, { method: "POST" });
+      await peopleView(); if(d.token) $("#kout").innerHTML = `<div class="tok"><b>${esc(d.name)}</b><code>${esc(d.token)}</code>Their new sign-in. The old one stopped working.</div>`; }
+    catch(e){ toast(e.message); }
+  });
   view.querySelectorAll("[data-cap]").forEach(c => c.onchange = async () => {
     const id = c.dataset.cap.split("|")[0], body = {};
     view.querySelectorAll(`[data-cap^="${id}|"]`).forEach(x => { body[x.dataset.cap.split("|")[1]] = x.checked; });
-    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); }
+    const aim = view.querySelector(`[data-aim="${id}"]`); if(aim) body.candidate_for = aim.value;
+    try { await api(`/superadmin/instructors/${id}/caps`, { body }); toast("Saved"); if(c.dataset.cap.endsWith("|candidate")) peopleView(); }
     catch(e){ toast(e.message); peopleView(); }
   });
   const linkStu = async (id, body) => {
@@ -688,7 +829,7 @@ async function peopleView(){
     if(a === "decline" && !confirm("Decline this request?")) return;
     try { await api(`/superadmin/access-requests/${id}/${a}`, { body: a === "issue"
       ? { club_id: $("#arc_" + id).value, can_edit: $("#are_" + id).checked } : {} });
-      toast(a === "issue" ? "Issued — their phone collects it automatically" : "Declined"); peopleView(); }
+      toast(a === "issue" ? "Issued — their mobile device collects it automatically" : "Declined"); peopleView(); }
     catch(e){ toast(e.message); }
   });
 }
@@ -698,7 +839,8 @@ async function studentsView(){
   view.innerHTML = `
     <h2>Students</h2>
     <p class="sub">Find a student to issue or revoke their own access code, or tick two or more records that are the same
-    person to merge them. Merging makes a new record; the originals are archived, never deleted.</p>
+    person to merge them. Merging makes a new record; the originals are archived, never deleted.
+    Export gives everything held about a student, for a request to see their data; anonymise or erase answers a request to delete it.</p>
     <div class="row"><input type="search" id="sq" placeholder="Search by name" style="max-width:340px"><button class="b" id="sgo">Search</button></div>
     <div id="sout" style="margin-top:12px"></div><div id="sres"></div><div id="srev"></div>`;
   const out = $("#sout");
@@ -710,17 +852,31 @@ async function studentsView(){
     $("#sres").innerHTML = live.length ? `<table class="t"><tr><th><th>Name<th>Started<th>Number<th>Status<th></tr>
       ${live.map(s => `<tr><td><input type="checkbox" class="mpick" value="${esc(s.id)}"><td class="${s.archived ? "off" : ""}">${esc(s.name)}
         <td>${esc(s.started || "")}<td>${esc(s.number || "")}<td>${s.archived ? "archived" : "active"}
-        <td>${s.archived ? "" : `<button class="b g sm" data-acc="${s.id}">Issue access code</button> <button class="b g sm danger" data-rev="${s.id}">Revoke</button>`}</tr>`).join("")}
+        <td>${s.archived ? "" : `<button class="b g sm" data-acc="${s.id}">Issue access code</button> <button class="b g sm danger" data-rev="${s.id}">Revoke</button>`}
+          <button class="b g sm" data-sexp="${s.id}">Export</button>
+          ${s.name === "Former student" ? "" : `<button class="b g sm danger" data-serase="${s.id}|anonymise">Anonymise</button>`}
+          <button class="b g sm danger" data-serase="${s.id}|erase">Erase</button></tr>`).join("")}
       </table><p><button class="b g" id="mrev">Review selected for merging</button></p>` : `<p class="muted">No matching students.</p>`;
     $("#sres").querySelectorAll("[data-acc]").forEach(b => b.onclick = async () => {
       if(!confirm("Issue a new access code? Any earlier code for this student stops working.")) return;
       const d = await api(`/superadmin/students/${b.dataset.acc}/access`, { method: "POST" });
       out.innerHTML = `<div class="tok"><b>Code for ${esc(d.name)}</b><code>${esc(d.token)}</code>Send this with the link
-        <span class="mono">${esc(A.server)}/student</span>. It won't be shown again.</div>`;
+        <span class="mono">${esc(pubServer())}/student</span>. It won't be shown again.</div>`;
     });
     $("#sres").querySelectorAll("[data-rev]").forEach(b => b.onclick = async () => {
       if(!confirm("Revoke this student's access code?")) return;
       await api(`/superadmin/students/${b.dataset.rev}/access/revoke`, { method: "POST" }); toast("Access revoked");
+    });
+    $("#sres").querySelectorAll("[data-sexp]").forEach(b => b.onclick = () => downloadFrom(`/superadmin/students/${b.dataset.sexp}/export`).catch(e => toast(e.message)));
+    $("#sres").querySelectorAll("[data-serase]").forEach(b => b.onclick = async () => {
+      const [id, mode] = b.dataset.serase.split("|"), st = live.find(x => x.id === id);
+      const t = prompt(mode === "erase"
+        ? `Erase ${st.name}'s record completely? Everything is deleted, training included, and can't be brought back (it leaves the backups as they expire). Type ERASE to confirm.`
+        : `Anonymise ${st.name}'s record? The name, notes and everything from signing up are deleted; what was trained and when is kept as "Former student". Type ANONYMISE to confirm.`);
+      if(t === null) return;
+      try { await api(`/superadmin/students/${id}/erase`, { body: { mode, confirm: t.trim().toUpperCase() } });
+        toast(mode === "erase" ? "Erased" : "Anonymised"); search(); }
+      catch(e){ toast(e.message); }
     });
     const mrev = $("#mrev"); if(mrev) mrev.onclick = mergeReview;
   };
@@ -756,10 +912,14 @@ async function studentsView(){
    every student's consent: under 18, guardian, filming. */
 const REL = { parent:"Parent", guardian:"Legal guardian", parental_responsibility:"Parental responsibility" };
 async function privacyView(){
-  const [p, c] = await Promise.all([api("/superadmin/privacy"), api("/superadmin/consents")]);
+  const [p, c, rt] = await Promise.all([api("/superadmin/privacy"), api("/superadmin/consents"), api("/superadmin/retention")]);
+  const T = rt.tonight, RL = [["training_records_anonymised", "training records anonymised"], ["dates_of_birth_deleted", "dates of birth deleted"],
+    ["guardian_details_deleted", "guardians' details deleted"], ["reviews_deleted", "reviews deleted"],
+    ["access_requests_deleted", "old access requests deleted"], ["first_solo_notices_deleted", "first-solo notices deleted"]];
   const yn = v => v ? `<span class="pill ok">Yes</span>` : `<span class="pill">No</span>`;
   const status = r => !r.status || r.status === "none" ? `<span class="pill">Not signed up</span>`
     : r.status === "awaiting_guardian" ? `<span class="pill warn">Awaiting guardian</span>`
+    : r.status === "awaiting_witness" ? `<span class="pill warn">Awaiting witness</span>`
     : r.privacy_version !== c.notice_version ? `<span class="pill warn">Old notice</span>` : `<span class="pill ok">Signed up</span>`;
   const counts = { all: c.students.length,
     active: c.students.filter(r => r.status === "active").length,
@@ -775,11 +935,20 @@ async function privacyView(){
       <textarea id="ptext" rows="16" style="font:13px/1.5 var(--mono)">${esc(p.current.text)}</textarea>
       <p class="small muted">Lines starting <span class="mono">## </span> are headings, <span class="mono">- </span> bullets; a blank line starts a new paragraph.</p>
       <div class="row"><button class="b" id="ppub">Publish as version ${p.current.version + 1}</button>
-        <a class="b g sm" href="${esc(A.server.replace(/\/+$/, ""))}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
+        <a class="b g sm" href="${esc(pubServer())}/privacy" target="_blank" rel="noopener" style="text-decoration:none">View the live page</a></div>
     </div>
+    <h2>Retention</h2>
+    <p class="sub">Runs every night. Training records are anonymised ${rt.years} years after a student's last training session
+    (${rt.years + rt.extra_years} where a club chose to keep them longer); dates of birth go at 18, guardians' details a year later;
+    reviews after 2 years; declined requests after 90 days and issued ones after a year; first-solo notices after 2 years.</p>
+    <div class="panel"><p class="small"><b>Tonight:</b> ${RL.map(([k, l]) => `${T[k]} ${l}`).join(" · ")}</p>
+      <div class="row"><button class="b g sm" id="rtrun">Run it now</button></div>
+      <table class="t" style="margin-top:10px"><tr><th>Club<th>Keeps training records</tr>
+        ${rt.clubs.map(cl => `<tr><td>${esc(cl.name)}<td><label class="small"><input type="checkbox" data-rtx="${cl.id}" ${cl.retain_extra ? "checked" : ""}>
+          ${rt.extra_years} years longer (${rt.years + (cl.retain_extra ? rt.extra_years : 0)} in all)</label></tr>`).join("")}</table></div>
     <h2>Students' consent</h2>
     <p class="sub">${counts.active} of ${counts.all} signed up · ${counts.minors} under 18 · ${counts.waiting} waiting for a guardian.
-    Filming is off unless given. Instructors' phones see status and filming only, never dates of birth or guardians' details.</p>
+    Filming is off unless given. Instructors' mobile devices see status and filming only, never dates of birth or guardians' details.</p>
     <table class="t"><tr><th>Student<th>Status<th>Born<th>Guardian<th>Filmed<th>Flying filmed<th></tr>
       ${c.students.map(r => `<tr><td>${esc(r.name)}${r.number ? ` <span class="muted small">#${esc(r.number)}</span>` : ""}
         <td>${status(r)}${r.minor ? ` <span class="pill">Under 18</span>` : ""}
@@ -788,6 +957,15 @@ async function privacyView(){
         <td>${r.status === "active" ? yn(r.film_person) : ""}<td>${r.status === "active" ? yn(r.film_flying) : ""}
         <td>${r.status && r.status !== "none" ? `<button class="b g sm" data-reset="${r.id}">Reset</button>` : ""}</tr>`).join("")
         || `<tr><td colspan=7 class="muted">No students yet.</td></tr>`}</table>`;
+  $("#rtrun").onclick = async () => {
+    if(!confirm("Apply the retention schedule now, rather than tonight? What it deletes can't be brought back.")) return;
+    try { const r = await api("/superadmin/retention/run", { method: "POST" }); toast(RL.map(([k, l]) => `${r.done[k]} ${l}`).join(", ")); privacyView(); }
+    catch(e){ toast(e.message); }
+  };
+  view.querySelectorAll("[data-rtx]").forEach(x => x.onchange = async () => {
+    try { await api(`/superadmin/clubs/${x.dataset.rtx}/retention`, { body: { retain_extra: x.checked } }); toast("Saved"); privacyView(); }
+    catch(e){ toast(e.message); privacyView(); }
+  });
   $("#ppub").onclick = async () => {
     const text = $("#ptext").value.trim();
     if(!confirm(`Publish this as version ${p.current.version + 1}? Every student will be asked to accept it before their record opens again.`)) return;
@@ -915,7 +1093,7 @@ async function aiView(){
 /* ========================================================== AUTOMATIONS
    First solo notifications to the BGA. Off until switched on here; in
    "review" each one waits for Approve; "auto" sends as soon as it's found.
-   Sending happens on the club server (on a phone sync, or every 15 min). */
+   Sending happens on the club server (on a mobile device sync, or every 15 min). */
 const FS_STATUS = { pending:["Waiting for you",""], approved:["Approved, sending",""], sent:["Sent","ok"],
   failed:["Failed, will retry","warn"], skipped:["Skipped",""], withdrawn:["Withdrawn before sending",""],
   retracted:["Sent, then withdrawn","warn"] };
@@ -933,7 +1111,7 @@ async function autoView(){
     <div class="panel ${s.mode === "off" ? "" : "accent"}">
       ${mode("off", "Off", "Nothing is found or sent.")}
       ${mode("review", "Review each one", "Notices wait here until you approve them.")}
-      ${mode("auto", "Send automatically", "Sent as soon as found, from a phone sync or the 15-minute check.")}
+      ${mode("auto", "Send automatically", "Sent as soon as found, from a mobile device sync or the 15-minute check.")}
       <label class="l">Send by</label>
       <select id="fschan" style="max-width:240px"><option value="webhook" ${s.channel === "webhook" ? "selected" : ""}>Webhook (HTTPS)</option>
         <option value="email" ${s.channel === "email" ? "selected" : ""}>Email</option></select>
@@ -998,8 +1176,8 @@ async function houseView(){
   const [rel, bak] = await Promise.all([api("/superadmin/release"), api("/superadmin/backups")]);
   view.innerHTML = `
     <h2>App version</h2>
-    <p class="sub">Upload a new build of the phone app (<span class="mono">index.html</span>). Every instructor is told
-    on their next sync; nothing installs itself. The manual inside the app file is only used until a phone has
+    <p class="sub">Upload a new build of the mobile device app (<span class="mono">index.html</span>). Every instructor is told
+    on their next sync; nothing installs itself. The manual inside the app file is only used until a mobile device has
     the club master, so manual changes never need a new app upload.</p>
     <div class="panel">
       <p class="small">${rel.r2_bound ? (rel.release ? `Current: <b>${esc(rel.release.version)}</b>, uploaded ${fmtTime(rel.release.uploaded_at)}` : "Nothing uploaded yet.")
@@ -1036,8 +1214,17 @@ async function houseView(){
 
 /* ---------------------------------------------------------------- go */
 if(typeof pdfjsLib !== "undefined")
-  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-if(A.server && A.key) start().catch(() => signInView()); else signInView();
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "vendor/pdf.worker.min.js";
+/* Behind the console's own Worker (and Cloudflare Access), calls go to this
+   address and the Worker passes them on; otherwise straight to the club
+   server, as typed in at sign-in. */
+(async () => {
+  try {
+    const c = await (await fetch("console-config.json", { cache: "no-store" })).json();
+    if(c && c.proxy){ A.proxy = true; A.server = location.origin; A.pub = c.server || ""; }
+  } catch(e){}
+  if(A.server && A.key) start().catch(() => signInView()); else signInView();
+})();
 </script>
 </body>
 </html>
