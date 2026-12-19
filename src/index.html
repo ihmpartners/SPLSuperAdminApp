@@ -103,12 +103,13 @@ ins{background:#cdeedd;color:#0d4b31;text-decoration:none}
   <button data-tab="manual">Manual</button>
   <button data-tab="edits">Mobile device edits<span class="badge" id="editbadge" hidden></span></button>
   <button data-tab="bga">New BGA edition</button>
-  <button data-tab="people">Clubs &amp; people</button>
+  <button data-tab="people">Clubs &amp; people<span class="badge" id="plkbadge" hidden></span></button>
   <button data-tab="students">Students</button>
   <button data-tab="privacy">Privacy</button>
   <button data-tab="reviews">Reviews<span class="badge" id="revbadge" hidden></span></button>
   <button data-tab="ai">AI tasks</button>
   <button data-tab="auto">Automations<span class="badge" id="autobadge" hidden></span></button>
+  <button data-tab="licences">API licences</button>
   <button data-tab="house">Housekeeping</button>
 </nav>
 <main id="view"></main>
@@ -218,7 +219,7 @@ let tab = "manual";
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 function render(){
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.tab === tab));
-  ({ manual: manualView, edits: editsView, bga: bgaView, people: peopleView, students: studentsView, privacy: privacyView, reviews: reviewsView, ai: aiView, auto: autoView, house: houseView })[tab]()
+  ({ manual: manualView, edits: editsView, bga: bgaView, people: peopleView, students: studentsView, privacy: privacyView, reviews: reviewsView, ai: aiView, auto: autoView, licences: licencesView, house: houseView })[tab]()
     .catch(e => { view.innerHTML = `<p class="err">${esc(e.message)}</p>`; });
 }
 async function refreshBadge(){
@@ -233,6 +234,10 @@ async function refreshBadge(){
     $("#autobadge").hidden = !n; $("#autobadge").textContent = n;
   } catch(e){}
   try {
+    const l = await api("/superadmin/person-links");
+    $("#plkbadge").hidden = !l.links.length; $("#plkbadge").textContent = l.links.length;
+  } catch(e){}
+  try {
     const r = await api("/superadmin/reviews");
     $("#revbadge").hidden = !r.counts.reported; $("#revbadge").textContent = r.counts.reported;
   } catch(e){}
@@ -243,6 +248,146 @@ async function start(){
   await loadMaster();
   refreshBadge();
   render();
+}
+
+/* ========================================================== API LICENCES
+   Licences for third-party systems (training organisations, logbook and
+   club software, the BGA) to read pilots' learning records through the club
+   server's /api/v2, as signed SPL-TDIF files. Each licence records the
+   signed agreement whose terms cover the sharing. Keys are shown once. */
+const SCOPE_LABEL = { "pilots:read": "List pilots", "records:read": "Read learning records", "records:history": "Include change history" };
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const plusYear = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10); };
+function licStatus(l){
+  if(l.status === "revoked") return `<span class="pill">Revoked</span>`;
+  if(l.status === "suspended") return `<span class="pill warn">Suspended</span>`;
+  if(l.expires_on < todayIso()) return `<span class="pill warn">Expired</span>`;
+  if(l.starts_on > todayIso()) return `<span class="pill warn">Starts ${esc(l.starts_on)}</span>`;
+  return `<span class="pill ok">In force</span>`;
+}
+function licForm(l, clubs){
+  const sc = new Set(l ? l.scopes : ["pilots:read", "records:read"]);
+  const cl = l && l.clubs !== "all" ? new Set(l.clubs) : null;
+  return `<div class="row" style="align-items:flex-start">
+      <div style="flex:2 1 260px"><label class="l">Licensee (organisation)</label><input type="text" data-f="licensee" value="${esc(l ? l.licensee : "")}" ${l ? "disabled" : ""}></div>
+      <div style="flex:1 1 180px"><label class="l">Contact name</label><input type="text" data-f="contact_name" value="${esc(l ? l.contact_name || "" : "")}"></div>
+      <div style="flex:1 1 200px"><label class="l">Contact email</label><input type="text" data-f="contact_email" value="${esc(l ? l.contact_email || "" : "")}"></div></div>
+    <label class="l">Purpose: what the records may be used for</label><textarea data-f="purpose">${esc(l ? l.purpose : "")}</textarea>
+    <div class="row"><div style="flex:1 1 200px"><label class="l">Signed agreement reference</label><input type="text" data-f="agreement_ref" value="${esc(l ? l.agreement_ref : "")}"></div>
+      <div style="flex:0 1 140px"><label class="l">Terms version</label><input type="text" data-f="terms_version" value="${esc(l ? l.terms_version : "1.0")}"></div>
+      <div style="flex:0 1 160px"><label class="l">Starts</label><input type="date" data-f="starts_on" value="${esc(l ? l.starts_on : todayIso())}"></div>
+      <div style="flex:0 1 160px"><label class="l">Expires (last day)</label><input type="date" data-f="expires_on" value="${esc(l ? l.expires_on : plusYear())}"></div></div>
+    <label class="l">What it may read</label>
+    <div class="row">${Object.entries(SCOPE_LABEL).map(([k, v]) => `<label class="small"><input type="checkbox" data-scope="${k}" ${sc.has(k) ? "checked" : ""}> ${v}</label>`).join("")}</div>
+    <label class="l">Pilots at</label>
+    <div class="row"><label class="small"><input type="radio" name="clubsel${l ? l.id : ""}" data-allclubs value="all" ${!cl ? "checked" : ""}> Every club</label>
+      <label class="small"><input type="radio" name="clubsel${l ? l.id : ""}" value="some" ${cl ? "checked" : ""}> Only these:</label></div>
+    <div class="row" style="margin:4px 0 0 18px">${clubs.filter(c => c.id !== "club_unassociated").map(c => `<label class="small"><input type="checkbox" data-club="${esc(c.id)}" ${cl && cl.has(c.id) ? "checked" : ""}> ${esc(c.name)}${c.kind === "course" ? " (course)" : ""}</label>`).join("")}</div>
+    <div class="row" style="margin-top:10px">
+      <label class="small"><input type="checkbox" data-f="include_minors" ${l && l.include_minors ? "checked" : ""}> Include pilots under 18</label>
+      <div style="flex:0 1 150px"><label class="l">Calls per hour</label><input type="text" data-f="rate_per_hour" value="${esc(l ? l.rate_per_hour : 600)}"></div>
+      <div style="flex:1 1 260px"><label class="l">Only from these addresses (optional)</label><input type="text" data-f="allowed_ips" placeholder="e.g. 203.0.113.7, 2001:db8::1" value="${esc(l ? l.allowed_ips.join(", ") : "")}"></div></div>`;
+}
+function readLicForm(box){
+  const v = f => box.querySelector(`[data-f="${f}"]`);
+  const out = {};
+  ["licensee", "contact_name", "contact_email", "purpose", "agreement_ref", "terms_version", "starts_on", "expires_on", "allowed_ips"].forEach(f => { const e = v(f); if(e && !e.disabled) out[f] = e.value.trim(); });
+  out.rate_per_hour = Number(v("rate_per_hour").value);
+  out.include_minors = v("include_minors").checked;
+  out.scopes = [...box.querySelectorAll("[data-scope]:checked")].map(e => e.dataset.scope);
+  out.clubs = box.querySelector("[data-allclubs]").checked ? "all" : [...box.querySelectorAll("[data-club]:checked")].map(e => e.dataset.club);
+  return out;
+}
+function showKey(box, key){
+  box.innerHTML = `<div class="tok"><b>The licence key. It's shown once: copy it now and give it to the licensee securely.</b>
+    <code>${esc(key)}</code><p class="small" style="margin:0">Only its hash is kept. If it's lost, issue a new key and withdraw this one.</p></div>`;
+}
+async function licencesView(){
+  const [d, clubs] = await Promise.all([api("/superadmin/licences"), api("/superadmin/clubs")]);
+  const base = pubServer();
+  view.innerHTML = `<h2>API licences</h2>
+    <p class="sub">A licence lets another organisation's system read pilots' learning records from the club server, read only,
+    as signed SPL-TDIF files anyone can check at <span class="mono">${esc(base)}/verify</span>. Issue one only under a signed
+    licence or data sharing agreement: its terms are what cover sharing a pilot's record, so record its reference and the
+    purpose it allows. Pilots under 18 are left out unless you include them. Every call is logged, and a pilot's own data
+    export lists who received their record. Developers' guide: <span class="mono">${esc(base)}/api/v2/openapi.json</span>.</p>
+    <div id="licout"></div>
+    ${d.licences.map(l => `<div class="panel ${l.status === "revoked" ? "" : "accent"}" data-lic="${esc(l.id)}">
+      <div class="row"><h3 style="margin:0;font-size:.85rem">${esc(l.licensee)}</h3> ${licStatus(l)}<span class="spacer"></span>
+        <span class="small muted">${l.calls_30_days} calls, ${l.records_30_days} records in 30 days</span></div>
+      <p class="small" style="margin:8px 0 4px">${esc(l.purpose)}</p>
+      <p class="small muted" style="margin:0">Agreement <b>${esc(l.agreement_ref)}</b> (terms ${esc(l.terms_version)}) ·
+        ${esc(l.starts_on)} to ${esc(l.expires_on)} · ${l.scopes.map(x => esc(SCOPE_LABEL[x] || x)).join(", ")} ·
+        ${l.clubs === "all" ? "every club" : esc(l.clubs.map(id => (clubs.clubs.find(c => c.id === id) || { name: id }).name).join(", "))}
+        ${l.include_minors ? " · includes under-18s" : ""} · ${l.rate_per_hour}/hour${l.allowed_ips.length ? " · from " + esc(l.allowed_ips.join(", ")) : ""}
+        ${l.contact_email ? ` · <a href="mailto:${esc(l.contact_email)}">${esc(l.contact_name || l.contact_email)}</a>` : ""}
+        ${l.revoked_reason ? ` · revoked: ${esc(l.revoked_reason)}` : ""}</p>
+      <table class="t" style="margin-top:8px"><tr><th>Key<th>Name<th>Issued<th>Last used<th></tr>
+        ${l.keys.map(k => `<tr><td class="mono ${k.revoked_at ? "off" : ""}">${esc(k.prefix)}…<td>${esc(k.name)}<td>${fmtDate(k.created_at)}<td>${k.last_used_at ? fmtTime(k.last_used_at) : "never"}
+          <td>${k.revoked_at ? `<span class="small muted">withdrawn ${fmtDate(k.revoked_at)}</span>` : l.status === "revoked" ? "" : `<button class="b g sm danger" data-keyrev="${esc(k.id)}">Withdraw</button>`}</tr>`).join("")}
+      </table>
+      ${l.status === "revoked" ? `<div class="row" style="margin-top:10px"><button class="b g sm" data-act="log">Access log</button></div>` : `
+      <div class="row" style="margin-top:10px">
+        <button class="b g sm" data-act="edit">Change</button>
+        <button class="b g sm" data-act="key">New key</button>
+        <button class="b g sm" data-act="${l.status === "suspended" ? "resume" : "suspend"}">${l.status === "suspended" ? "Resume" : "Suspend"}</button>
+        <button class="b g sm" data-act="log">Access log</button>
+        <span class="spacer"></span><button class="b g sm danger" data-act="revoke">Revoke licence</button></div>`}
+      <div data-box></div></div>`).join("") || `<p class="muted">No licences yet.</p>`}
+    <h2>Issue a licence</h2>
+    <div class="panel" id="newlic">${licForm(null, clubs.clubs)}
+      <p style="margin-top:14px"><button class="b" id="licadd">Issue licence and first key</button></p><div data-box></div></div>`;
+  const out = $("#licout");
+  $("#licadd").onclick = async () => {
+    const box = $("#newlic");
+    try {
+      const r = await api("/superadmin/licences", { body: readLicForm(box) });
+      await licencesView();
+      const p = view.querySelector(`[data-lic="${r.licence.id}"] [data-box]`); showKey(p, r.key); p.scrollIntoView({ block: "center" });
+    } catch(e){ box.querySelector("[data-box]").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  view.querySelectorAll("[data-lic]").forEach(panel => {
+    const id = panel.dataset.lic, l = d.licences.find(x => x.id === id), box = panel.querySelector("[data-box]");
+    const act = async (path, body, msg) => { try { const r = await api(`/superadmin/licences/${id}${path}`, { body }); toast(msg); await licencesView(); return r; }
+      catch(e){ box.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+    panel.querySelectorAll("[data-keyrev]").forEach(b => b.onclick = () => {
+      if(confirm("Withdraw this key? Anything using it stops working at once.")) act(`/keys/${b.dataset.keyrev}/revoke`, {}, "Key withdrawn");
+    });
+    panel.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+      const a = b.dataset.act;
+      if(a === "edit"){
+        box.innerHTML = `<div class="panel" style="margin-top:10px">${licForm(l, clubs.clubs)}
+          <p style="margin-top:12px"><button class="b" data-save>Save changes</button> <button class="b g" data-cancel>Cancel</button></p><div data-err></div></div>`;
+        box.querySelector("[data-cancel]").onclick = () => { box.innerHTML = ""; };
+        box.querySelector("[data-save]").onclick = async () => {
+          try { await api(`/superadmin/licences/${id}`, { body: readLicForm(box) }); toast("Licence changed"); await licencesView(); }
+          catch(e){ box.querySelector("[data-err]").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+        };
+      }
+      if(a === "key"){
+        const name = prompt("Name the key (e.g. what system uses it, or \u201creplacement\u201d):", "Replacement");
+        if(name === null) return;
+        try { const r = await api(`/superadmin/licences/${id}/keys`, { body: { name } }); await licencesView();
+              showKey(view.querySelector(`[data-lic="${id}"] [data-box]`), r.key); }
+        catch(e){ box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      }
+      if(a === "suspend" && confirm(`Suspend ${l.licensee}'s licence? Its keys stop working until you resume it.`)) act("", { status: "suspended" }, "Suspended");
+      if(a === "resume") act("", { status: "active" }, "Resumed");
+      if(a === "revoke"){
+        const reason = prompt(`Revoke ${l.licensee}'s licence for good? Every key stops working and it can't be restored.\n\nReason (kept with the licence):`, "");
+        if(reason !== null) act("/revoke", { reason }, "Licence revoked");
+      }
+      if(a === "log"){
+        try {
+          const r = await api(`/superadmin/licences/${id}/log?limit=300`);
+          box.innerHTML = `<h3>Access log (latest ${r.log.length})</h3>` + (r.log.length ? `<table class="t"><tr><th>When<th>Call<th>Pilot<th>Result<th>Signed record</tr>
+            ${r.log.map(x => `<tr><td class="small">${fmtTime(x.at)}<td class="mono">${esc(x.route)}<td>${esc(x.student_name || x.student_id || "")}
+              <td>${x.status === 200 ? `<span class="pill ok">200</span>` : `<span class="pill warn">${x.status}</span>`}<td class="mono">${esc(x.doc_id || "")}</tr>`).join("")}</table>`
+            : `<p class="muted small">No calls yet.</p>`);
+        } catch(e){ box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      }
+    });
+  });
 }
 
 /* ============================================================== MANUAL */
@@ -678,10 +823,21 @@ async function joinsPanel(id, c){
   });
 }
 async function peopleView(){
-  const [clubs, ins, reqs] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
-    api("/superadmin/access-requests?status=pending")]);
+  const [clubs, ins, reqs, plk] = await Promise.all([api("/superadmin/clubs"), api("/superadmin/instructors"),
+    api("/superadmin/access-requests?status=pending"), api("/superadmin/person-links").catch(() => ({ links: [] }))]);
   const courses = clubs.clubs.filter(c => c.kind === "course").sort((a, b) => String(b.starts_on).localeCompare(String(a.starts_on)));
-  view.innerHTML = `
+  view.innerHTML = `${plk.links.length ? `
+    <h2>Sign-ins with someone's CAA reference</h2>
+    <p class="sub">Each of these sign-ins was issued with a CAA reference that already belongs to someone, so it started as a
+    separate person: a CAA reference alone doesn't prove who someone is. Join it only when you know it's the same person
+    (they can also confirm it themselves in the app, from a sign-in that's already theirs). Joining shares their own training
+    record, courses and coaching notes with the new sign-in.</p>
+    <table class="t"><tr><th>New sign-in<th>CAA ref<th>Issued at<th>Existing person<th>Their sign-ins<th>Asked<th></tr>
+      ${plk.links.map((l, i) => `<tr><td>${esc(l.sign_in_name)}<td class="mono">${esc(l.caa_ref)}<td>${esc(l.club_name || "")}${l.club_kind === "course" ? ` <span class="pill">course</span>` : ""}
+        <td>${esc(l.person_name || "")}<td class="small">${esc(l.person_clubs || "")}<td class="small">${fmtDate(l.created_at)}
+        <td><button class="b sm" data-plk="${i}|approve">Same person: join</button>
+            <button class="b g sm" data-plk="${i}|decline">Not the same</button></tr>`).join("")}
+    </table>` : ""}
     <h2>Clubs</h2>
     <p class="sub">Each club's admin key is shown once when created or rotated — pass it to that club's CFI,
     who manages their own instructors at <span class="mono">/admin</span>.</p>
@@ -789,6 +945,13 @@ async function peopleView(){
     catch(e){ toast(e.message); }
   };
   view.querySelectorAll("[data-joins]").forEach(b => b.onclick = () => joinsPanel(b.dataset.joins, clubs.clubs.find(c => c.id === b.dataset.joins)));
+  view.querySelectorAll("[data-plk]").forEach(b => b.onclick = async () => {
+    const [i, act] = b.dataset.plk.split("|"), l = plk.links[Number(i)];
+    if(act === "approve" && !confirm(`Join ${l.sign_in_name} (${l.club_name || "another club"}) to ${l.person_name}? Only if you know it's the same person.`)) return;
+    try { await api(`/superadmin/person-links/${encodeURIComponent(l.id)}/${act}`, { body: {} });
+          toast(act === "approve" ? "Joined" : "Kept separate"); refreshBadge(); render(); }
+    catch(e){ toast(e.message); }
+  });
   view.querySelectorAll("[data-kedit]").forEach(b => b.onclick = async () => {
     const c = courses.find(x => x.id === b.dataset.kedit);
     const st = prompt("Start date (YYYY-MM-DD):", c.starts_on || ""); if(st === null) return;

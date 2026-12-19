@@ -36,6 +36,28 @@ server draws both. For a phone's own camera to open the app from the poster,
 upload the app under *App version* or set `APP_URL` in the club server's
 `wrangler.toml`; otherwise the QR works only when scanned from inside the app.
 
+## API licences
+
+*API licences* issues and manages licences for other organisations' systems
+(training organisations, logbook or club software, the BGA) to read pilots'
+learning records from the club server's `/api/v2`, read only, as signed
+SPL-TDIF files. Issue one only under a signed licence or data sharing
+agreement: record its reference, terms version and the purpose it allows,
+which clubs' pilots it covers, what it may read (list pilots, read learning
+records, include the change history), its dates, an hourly limit and, if
+wanted, the addresses it may call from. Pilots under 18 are left out unless
+ticked. The licence key is shown once; a licence can hold several keys, so one
+can be replaced and the old one withdrawn. Suspend, resume, change, revoke,
+and see each licence's access log. The club server's
+`/api/v2/openapi.json` describes the API for the licensee's developers.
+
+## Sign-ins with someone's CAA reference
+
+A sign-in issued with a CAA reference that already belongs to someone starts
+as a separate person. *Clubs & people* lists them (with a badge on the tab):
+join one only when you know it's the same person. The person can also confirm
+it in the app, from a sign-in that's already theirs.
+
 ## Cloudflare Access
 
 Super-admin access should sit behind Cloudflare Access, so each super admin

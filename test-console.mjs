@@ -330,5 +330,78 @@ d.querySelector('[data-rv="rev_two"] [data-rvact="delete"]').click();
 await waitFor(() => !db.prepare("SELECT 1 FROM reviews WHERE id = 'rev_two'").get(), "deleting");
 ok("deleting removes it", true);
 
+/* ------------------------------------------------ sign-ins with someone's CAA reference */
+const hill = await (await call("/superadmin/clubs", { method: "POST", headers: sa, body: JSON.stringify({ name: "Hill Soaring" }) })).json();
+const hillAnn = await (await call("/admin/instructors", { method: "POST", headers: { "x-admin-key": hill.adminKey, "content-type": "application/json" },
+  body: JSON.stringify({ caa_ref: "3000001", name: "Ann Instructor" }) })).json();
+await call("/v1/auth", { method: "POST", headers: auth(hillAnn.token) });
+await w.eval("refreshBadge()");
+await waitFor(() => !d.getElementById("plkbadge").hidden && d.getElementById("plkbadge").textContent === "1", "the person-link badge");
+ok("a sign-in issued with someone's CAA reference puts a badge on Clubs & people", true);
+tab("people");
+await waitFor(() => d.querySelector('[data-plk="0|approve"]'), "the person-link table");
+ok("Clubs & people lists it, naming the club and the existing person", /Sign-ins with someone's CAA reference/.test(text()) && /Hill Soaring/.test(text()));
+d.querySelector('[data-plk="0|approve"]').click();
+await waitFor(() => db.prepare("SELECT status FROM person_links").get().status === "approved", "the link approval");
+const annPersons = db.prepare("SELECT DISTINCT person_id FROM instructors WHERE caa_ref = '3000001'").all();
+ok("joining makes both sign-ins one person", annPersons.length === 1);
+
+/* -------------------------------------------------------------- API licences */
+tab("licences");
+await waitFor(() => d.getElementById("licadd"), "the licences tab");
+ok("API licences opens with nothing issued", /No licences yet/.test(text()));
+const nl = d.getElementById("newlic");
+const setF = (f, v) => { nl.querySelector(`[data-f="${f}"]`).value = v; };
+setF("licensee", "Acme Training Ltd"); setF("contact_email", "pat@acme.example"); setF("agreement_ref", "DSA-2026-014");
+d.getElementById("licadd").click();
+await waitFor(() => /purpose is required/.test(nl.textContent), "the missing-purpose error");
+ok("a licence needs its purpose", true);
+setF("purpose", "Records of students moving to Acme's DTO");
+nl.querySelector('input[value="some"]').checked = true; nl.querySelector("[data-allclubs]").checked = false;
+nl.querySelector(`[data-club="${club.id}"]`).checked = true;
+d.getElementById("licadd").click();
+await waitFor(() => d.querySelector(".tok code"), "the new key");
+const licKey = d.querySelector(".tok code").textContent;
+ok("issuing shows the key once", /^spll_[0-9A-Z]{40}$/.test(licKey));
+const licRow = db.prepare("SELECT * FROM api_licences").get();
+ok("with the licence as filled in", licRow.licensee === "Acme Training Ltd" && licRow.agreement_ref === "DSA-2026-014" &&
+   JSON.parse(licRow.club_ids)[0] === club.id && licRow.scopes === "pilots:read,records:read" && licRow.include_minors === 0);
+const apiCall = p => worker.fetch(new Request(SRV + p, { headers: { authorization: "Bearer " + licKey } }), env);
+ok("and the key works on the API", (await apiCall("/api/v2/licence")).status === 200);
+await apiCall("/api/v2/pilots");
+const lp = () => d.querySelector(`[data-lic="${licRow.id}"]`);
+lp().querySelector('[data-act="suspend"]').click();
+await waitFor(() => db.prepare("SELECT status FROM api_licences").get().status === "suspended", "suspending");
+ok("suspend stops the key", (await apiCall("/api/v2/licence")).status === 403);
+await waitFor(() => lp() && lp().querySelector('[data-act="resume"]'), "the resume button");
+lp().querySelector('[data-act="resume"]').click();
+await waitFor(() => db.prepare("SELECT status FROM api_licences").get().status === "active", "resuming");
+ok("resume starts it again", (await apiCall("/api/v2/licence")).status === 200);
+await waitFor(() => lp() && lp().querySelector('[data-act="edit"]'), "the change button");
+lp().querySelector('[data-act="edit"]').click();
+await waitFor(() => lp().querySelector("[data-save]"), "the change form");
+lp().querySelector('[data-box] [data-f="rate_per_hour"]').value = "120";
+lp().querySelector('[data-box] [data-scope="records:history"]').checked = true;
+lp().querySelector("[data-save]").click();
+await waitFor(() => db.prepare("SELECT rate_per_hour FROM api_licences").get().rate_per_hour === 120, "the change");
+ok("a licence can be changed", db.prepare("SELECT scopes FROM api_licences").get().scopes === "pilots:read,records:read,records:history");
+await waitFor(() => lp() && lp().querySelector('[data-act="key"]'), "the new-key button");
+w.prompt = () => "Replacement";
+lp().querySelector('[data-act="key"]').click();
+await waitFor(() => lp() && lp().querySelector(".tok code"), "the second key");
+ok("a second key can be issued", db.prepare("SELECT COUNT(*) n FROM api_licence_keys").get().n === 2 && lp().querySelector(".tok code").textContent !== licKey);
+lp().querySelector("[data-keyrev]").click();
+await waitFor(() => db.prepare("SELECT COUNT(*) n FROM api_licence_keys WHERE revoked_at IS NOT NULL").get().n === 1, "withdrawing the first key");
+ok("and the first withdrawn", (await apiCall("/api/v2/licence")).status === 401);
+await waitFor(() => lp() && lp().querySelector('[data-act="log"]'), "the log button");
+lp().querySelector('[data-act="log"]').click();
+await waitFor(() => /Access log \(latest/.test(lp().textContent), "the access log");
+ok("the access log shows the calls", /\/api\/v2\/pilots/.test(lp().textContent) && /403/.test(lp().textContent));
+w.prompt = () => "Agreement ended";
+lp().querySelector('[data-act="revoke"]').click();
+await waitFor(() => db.prepare("SELECT status FROM api_licences").get().status === "revoked", "revoking");
+await waitFor(() => /Revoked/.test(lp().textContent), "the revoked licence");
+ok("revoking ends the licence, keeping its record", /Agreement ended/.test(lp().textContent) && !lp().querySelector('[data-act="edit"]'));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
